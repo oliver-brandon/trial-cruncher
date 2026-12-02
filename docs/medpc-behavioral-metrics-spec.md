@@ -30,7 +30,8 @@ win-stay and lose-shift probabilities. It includes criterion and denominator evi
 GUI review, and CSV/Excel export. Results describe observed choices, not reconstructed
 trial opportunities, physical reward retrieval, or modeled behavior.
 
-**Deferred:** MAT-derived trials/choices per minute, MAT parsing or linkage, cue/lever TTL matching,
+**Deferred for this Med-PC metric specification:** MAT-derived trials/choices per minute,
+MAT-to-Med-PC linkage, cue/lever TTL matching,
 latencies, inferred omissions, trials to criterion as a separate metric, subject/group
 aggregation, statistical tests, cross-session learning criteria, and intrasession
 reversal processing. The separate [Med-PC rate](medpc-trials-per-minute.md) now uses
@@ -269,7 +270,7 @@ For eligible nonempty omission-free phases:
    full source paths, supports Acquisition/Reversal or a custom text label, and can
    apply a label to all files. There is no inferred/default phase. Cancel preserves
    assignments. Save records pending assignments for the next import.
-2. Click **Import Med-PC** to snapshot the full path-to-phase mapping and process all
+2. Click **Import recordings** to snapshot the full path-to-phase mapping and process all
    selected files in the background, including hidden rows. Assignments are disabled
    while busy. Editing them later does not relabel existing results: re-import to apply.
 3. Select a source and open **Phase metrics** for eight values, numerator/denominator

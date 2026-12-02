@@ -122,7 +122,7 @@ def test_phase_worker_snapshot_cancel_and_failed_reimport(app, phase_input, monk
             assert release.wait(5)
         return import_medpc_file(path, phase, metadata)
 
-    monkeypatch.setattr(worker_module, "import_medpc_file", controlled)
+    monkeypatch.setattr(worker_module, "import_recording", controlled)
     window = MainWindow()
     try:
         window.add_paths([str(first), str(second)])
@@ -137,7 +137,7 @@ def test_phase_worker_snapshot_cancel_and_failed_reimport(app, phase_input, monk
         wait_until(app, lambda: window._import_worker is None)
         assert window.import_results[first].phase_summary.config.phase == "Acquisition"
         assert second not in window.import_results
-        monkeypatch.setattr(worker_module, "import_medpc_file", import_medpc_file)
+        monkeypatch.setattr(worker_module, "import_recording", import_medpc_file)
         first.write_text("malformed")
         window.import_button.click()
         wait_until(app, lambda: window._import_worker is None)
@@ -295,7 +295,7 @@ def test_import_stays_responsive_and_cancels_between_files(
         assert release.wait(5)
         return import_medpc_file(path, phase, metadata)
 
-    monkeypatch.setattr(worker_module, "import_medpc_file", controlled_import)
+    monkeypatch.setattr(worker_module, "import_recording", controlled_import)
     window = MainWindow()
     window.show()
     try:
@@ -344,7 +344,7 @@ def test_unexpected_import_error_does_not_abort_other_files(app, write_export, m
             raise RuntimeError("Synthetic failure")
         return import_medpc_file(candidate, phase, metadata)
 
-    monkeypatch.setattr(worker_module, "import_medpc_file", fail_one)
+    monkeypatch.setattr(worker_module, "import_recording", fail_one)
     window = MainWindow()
     try:
         window.add_paths([str(broken), str(path)])

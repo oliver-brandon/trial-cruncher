@@ -1,10 +1,11 @@
 """Single-file import results, independent of the desktop interface."""
 
 import logging
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from trial_cruncher import phase_metrics, prl_metrics
+from trial_cruncher import matlab, phase_metrics, prl_metrics
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.medpc import MedPCData, MedPCReader
 from trial_cruncher.models import Session
@@ -24,6 +25,71 @@ class ImportResult:
     summary: PRLSessionSummary | None = None
     phase_summary: PhaseSummary | None = None
     analysis_metadata: AnalysisMetadata = AnalysisMetadata()
+    mat_recording: matlab.MatRecording | None = None
+
+    @property
+    def source_sha256(self) -> str | None:
+        if self.mat_recording is not None:
+            return self.mat_recording.source_sha256
+        return self.raw["source_sha256"] if self.raw else None
+
+    @property
+    def imported_phase(self) -> str | None:
+        if self.phase_summary is not None:
+            return self.phase_summary.config.phase
+        return self.session.metadata.get("phase") if self.session else None
+
+
+def import_recording(
+    path: Path, phase: str | None = None, analysis_metadata: AnalysisMetadata | None = None
+) -> ImportResult:
+    """Import one independent recording, using its content to select the reader."""
+    annotation = AnalysisMetadata() if analysis_metadata is None else analysis_metadata
+    if not isinstance(annotation, AnalysisMetadata):
+        raise ValueError("Analysis metadata must be an AnalysisMetadata record.")
+    if not path.is_file():
+        return ImportResult(
+            path,
+            error=f"{path}: could not read a regular recording file. Check that it exists.",
+            analysis_metadata=annotation,
+        )
+    if path.name.startswith("._"):
+        return ImportResult(
+            path,
+            error="AppleDouble metadata is not a recording.",
+            analysis_metadata=annotation,
+        )
+    is_mat = matlab.is_mat_file(path)
+    if not is_mat and (path.suffix.lower() != ".mat" or MedPCReader().can_read(path)):
+        return import_medpc_file(path, phase, annotation)
+    try:
+        mat = matlab.read_mat_recording(path)
+        session = Session(
+            source_file=mat.source_file,
+            subject_id=None,
+            session_id=None,
+            metadata={
+                "format": "tdt_mat",
+                "raw_mat": mat.record(),
+                "phase": phase_metrics.phase_config(phase).phase,
+            },
+        )
+    except (OSError, ValueError) as exc:
+        logger.warning(str(exc), extra={"path": path, "operation": "import_mat"})
+        return ImportResult(path, error=str(exc), analysis_metadata=annotation)
+    return ImportResult(path, session=session, mat_recording=mat, analysis_metadata=annotation)
+
+
+def reviewed_source_hashes(
+    results: Mapping[Path, ImportResult], paths: Iterable[Path]
+) -> dict[Path, str | None]:
+    """Fingerprint each extracted primary, including partially read Med-PC sessions."""
+    return {
+        path: result.source_sha256
+        for path in paths
+        if (result := results.get(path)) is not None
+        and (result.raw is not None or result.mat_recording is not None)
+    }
 
 
 def import_medpc_file(
@@ -56,6 +122,20 @@ def validate_reviewed_result(result: ImportResult) -> None:
     session = result.session
     if session is None:
         raise ValueError("Session missing; re-import before analysis or export.")
+    if session.metadata.get("format") == "tdt_mat" or result.mat_recording is not None:
+        mat = result.mat_recording
+        if (
+            mat is None
+            or session.metadata.get("format") != "tdt_mat"
+            or session.metadata.get("raw_mat") != mat.record()
+            or mat.source_file != session.source_file
+            or result.source_file.expanduser().absolute() != mat.source_file
+            or result.raw is not None
+            or result.summary is not None
+            or result.phase_summary is not None
+        ):
+            raise ValueError("MAT recording metadata is inconsistent; re-import the recording.")
+        return
     if result.summary is None:
         raise ValueError("Session metrics are missing; re-import before analysis or export.")
     if (

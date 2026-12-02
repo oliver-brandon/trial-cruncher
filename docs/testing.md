@@ -37,6 +37,9 @@ On Windows PowerShell set `$env:TRIAL_CRUNCHER_WEBENGINE_TESTS = "1"` before
 running `pytest`. The tests use a local WebEngine page, native picker test doubles,
 synthetic recordings and the real background workers. Run these tests in an
 environment that permits Chromium subprocesses. CI enables this suite in the Ubuntu full run and in the selected macOS and Windows tests.
+To exercise an available local MATLAB recording through the embedded interface,
+set `TRIAL_CRUNCHER_MAT_SAMPLE` to its path as well as enabling the WebEngine tests.
+The recording remains local and is not a committed fixture.
 For interactive desktop testing, launch `trial-cruncher --gui` with the normal
 platform plugin and exercise the system file picker and display scaling.
 

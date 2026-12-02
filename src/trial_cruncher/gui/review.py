@@ -310,6 +310,31 @@ class ReviewPanel(QWidget):
     def show_result(self, result: ImportResult) -> None:
         self.clear()
         raw, session = result.raw, result.session
+        mat = result.mat_recording
+        if session is not None and mat is not None and session.metadata.get("format") == "tdt_mat":
+            self.summary.setText(f"{result.source_file.name} — Imported MATLAB recording")
+            self.show_analysis_metadata(result.source_file, result.analysis_metadata)
+            self.summary.setText(
+                self.summary.text() + f" · Analysis: {result.analysis_metadata.inclusion_status}"
+            )
+            info = mat.record()
+            self.details.setPlainText(
+                "\n".join(
+                    (
+                        f"Source file: {result.source_file}",
+                        f"Block: {display(mat.block_name)}",
+                        f"Recording date: {display(mat.recording_date)}",
+                        f"UTC start time: {display(mat.utc_start_time)}",
+                        f"Imported phase: {display(result.imported_phase)}",
+                        f"SHA-256: {mat.source_sha256}",
+                        f"Reader version: {info['reader_version']}",
+                        f"Event stores: {len(mat.epocs)}",
+                        "Onsets and offsets use seconds on the TDT recording clock.",
+                    )
+                )
+            )
+            self.warnings.setPlainText("\n".join(session.warnings) or "No import warnings.")
+            return
         lines = [f"Source file: {result.source_file}"]
         messages = []
         if raw is not None:

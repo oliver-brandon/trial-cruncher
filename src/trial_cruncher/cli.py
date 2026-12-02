@@ -17,6 +17,12 @@ def main(argv: list[str] | None = None, *, gui_launcher: Callable[[], int] | Non
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--gui", action="store_true", help="Launch the file-selection window")
     modes.add_argument(
+        "--inspect-mat",
+        type=Path,
+        metavar="FILE",
+        help="Print the recording metadata and raw event-store inventory of a TDT MATLAB file",
+    )
+    modes.add_argument(
         "--inspect-medpc",
         type=Path,
         metavar="FILE",
@@ -29,6 +35,20 @@ def main(argv: list[str] | None = None, *, gui_launcher: Callable[[], int] | Non
         from trial_cruncher.gui.app import main as gui_main
 
         return gui_main()
+    if args.inspect_mat:
+        from trial_cruncher.logging_config import configure_logging
+        from trial_cruncher.matlab import read_mat_recording
+
+        configure_logging()
+        try:
+            recording = read_mat_recording(args.inspect_mat)
+        except (ValueError, OSError) as exc:
+            logging.getLogger(__name__).error(
+                str(exc), extra={"path": args.inspect_mat, "operation": "inspect_mat"}
+            )
+            return 1
+        print(json.dumps(recording.record(), indent=2, allow_nan=False))
+        return 0
     if args.inspect_medpc:
         from trial_cruncher.logging_config import configure_logging
         from trial_cruncher.medpc import MedPCReader

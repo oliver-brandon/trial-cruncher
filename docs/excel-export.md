@@ -12,6 +12,10 @@ unrewarded. Missing values stay blank.
 unavailability reasons and a column guide. Its Data row and choices location refer to the original exported layout. The companion manifest records configurations and versions. Filters and inclusion
 flags do not limit the export.
 
+When a batch includes MATLAB recordings, **MAT event stores** lists source and store
+information, and Data includes a Source file column. Behavioral metrics remain blank
+for MATLAB rows. See [MATLAB recording support](matlab.md).
+
 Enter a folder name on the Export tab before choosing the parent folder. The default
 uses the local date and saved project name in `YYYYMMDD-trial-cruncher-export-projectname`
 form, with `unsaved` for a project that has not been saved. If that name exists,
@@ -24,7 +28,11 @@ The following sections describe the detailed export.
 After importing, open **Export → Detailed exports → Detailed Excel…** and choose a parent folder. A new uniquely
 named export folder contains `results.xlsx` and `manifest.json`.
 Export runs in the background, and the saved location appears on the **Export** tab.
-The workbook has five sheets, frozen headers, filters, and formatted numeric cells.
+The workbook has the sheets described below, frozen headers, filters, and formatted numeric cells.
+MATLAB inputs add **MAT event stores** and **MAT arrays** sheets containing the
+inventory and raw event arrays. Each array is listed independently with one-based
+indices in column-major order, with `NaN`, `+Inf`, and `-Inf` as literal text.
+If the arrays exceed Excel's row limit, use detailed CSV export.
 
 Export uses the full reviewed batch, including rows hidden by overview filters.
 Successful imports with warnings or withheld metrics are included. Failed and
@@ -48,7 +56,7 @@ errors retain imported results for retry. Cancelling the folder picker writes no
   metadata. Missing phase leaves phase metrics unavailable while the session rate
   retains its independent status.
 - **Quality:** one `input` row for every selected path, plus seven `metric` rows and eight
-  `phase_metric` rows for each successful session. Input rows report `exported`, `failed`, or `not_imported`,
+  `phase_metric` rows for each supported Med-PC session and an availability row for MAT recordings. Input rows report `exported`, `failed`, or `not_imported`,
   hash, error, and warnings. Metric rows add the existing value, unit, availability
   status, reasons, definition version, and eligibility policy. Withheld metrics retain
   their defined `unavailable` status and explicit withholding reasons. This sheet

@@ -2,6 +2,8 @@
 (() => {
   let bridge, currentState, view = "data", selected = null, detailTab = "Trials";
   let offset = 0, choiceOffset = 0, sortColumn = -1, descending = false, request = 0, detailRequest = 0;
+  let matStore = "", matVector = "onsets";
+  let sourceFormat = "medpc";
   const size = 100;
   const widths = new Map();
   let batchSnapshot = "", detailSnapshot = "", filterSnapshot = "";
@@ -96,7 +98,7 @@
         if (numeric[i]) td.classList.add("numeric");
         if (/status|quality/i.test(headers[i])) {
           const state = String(value).toLowerCase();
-          if (state === "available") td.classList.add("status-available");
+          if (state === "available" || state === "mat events") td.classList.add("status-available");
           else if (/warning|pending/.test(state)) td.classList.add("status-warning");
           else if (/failed|error/.test(state)) td.classList.add("status-error");
           else if (/withheld|unavailable|re-import/.test(state)) td.classList.add("status-unavailable");
@@ -138,7 +140,7 @@
       const previousSelection = selected;
       selected = data.selected || null;
       $("inspect-recording").disabled = selected === null;
-      if (previousSelection !== selected) { choiceOffset = 0; showDetail(); }
+      if (previousSelection !== selected) { choiceOffset = 0; matStore = ""; showDetail(); }
       const batchData = {...data};
       delete batchData.selected;
       delete batchData.selected_position;
@@ -151,7 +153,7 @@
       batchSnapshot = snapshot;
       if (!data.batch_total) {
         const empty = node("div", undefined, "empty-state");
-        empty.append(node("span", "Add Med-PC recordings to begin. "));
+        empty.append(node("span", "Add recordings to begin. "));
         const add = node("button", "Add files…");
         add.onclick = () => call("choose_files", {});
         empty.append(add); box.replaceChildren(empty);
@@ -164,7 +166,7 @@
         descending = sortColumn === col ? !descending : false; sortColumn = col; offset = 0;
         call("sort", {view, column: col, descending}, showBatch);
       }, path => {
-        selected = path; choiceOffset = 0;
+        selected = path; choiceOffset = 0; matStore = "";
         document.querySelectorAll("#batch-table tr[data-path]").forEach(row => {
           row.classList.toggle("selected", row.dataset.path === path);
           row.setAttribute("aria-selected", row.dataset.path === path ? "true" : "false");
@@ -176,12 +178,25 @@
       $("batch-count").textContent = `Showing ${data.total} of ${data.batch_total ?? data.total} files. Import and export use the full batch.`;
     });
   }
-  const tabs = ["Trials", "Session details", "Session metrics", "Phase metrics", "Analysis metadata", "Decoded choices", "Warnings and checks", "Source text"];
+  const tabs = ["Trials", "Session details", "Session metrics", "Phase metrics", "Analysis metadata", "Decoded choices", "MAT events", "Warnings and checks", "Source text"];
   function showDetail() {
     const seq = ++detailRequest;
-    bridge.detailSection(detailTab, choiceOffset, size, raw => {
+    const section = detailTab === "MAT events" && matStore ? `MAT events:${matStore}:${matVector}` : detailTab;
+    bridge.detailSection(section, choiceOffset, size, raw => {
       if (seq !== detailRequest) return;
       const data = parse(raw); if (!("content" in data)) return;
+      const nextFormat = data.source_format || "medpc";
+      const changedFormat = nextFormat !== sourceFormat;
+      sourceFormat = nextFormat;
+      const matTabs = ["MAT events", "Session details", "Analysis metadata", "Warnings and checks"];
+      document.querySelectorAll("#inspector-tabs [data-detail]").forEach(button => {
+        button.hidden = sourceFormat === "tdt_mat" ? !matTabs.includes(button.dataset.detail) : button.dataset.detail === "MAT events";
+      });
+      if (changedFormat) {
+        detailTab = sourceFormat === "tdt_mat" ? "MAT events" : "Trials";
+        choiceOffset = 0; matStore = ""; detailSnapshot = "";
+        showDetail(); return;
+      }
       document.querySelectorAll("#inspector-tabs [data-detail]").forEach(button => {
         button.classList.toggle("active", button.dataset.detail === detailTab);
       });
@@ -210,6 +225,41 @@
         box.append(table(content.table.headers, content.table.rows, null, null, undefined, undefined, `inspector:${detailTab}`));
         const details = node("details"), summary = node("summary", "Diagnostics"), pre = node("pre", content.diagnostics);
         details.open = wasOpen; details.append(summary, pre); box.append(details);
+      } else if (detailTab === "MAT events") {
+        if (!content.available) {
+          box.append(node("p", content.message));
+        } else {
+          const source = content.source;
+          box.append(node("p", `MAT file: ${source.source_file}\nSHA-256: ${source.source_sha256}\nBlock: ${source.block_name || "Unavailable"} · Date: ${source.recording_date || "Unavailable"} · UTC start: ${source.utc_start_time || "Unavailable"}`));
+          box.append(node("p", "Onsets and offsets are seconds on the TDT recording clock. Arrays retain their original values and are displayed independently in MATLAB column-major order."));
+          if (content.message) {
+            box.append(node("p", content.message));
+          } else {
+            matStore = content.store; matVector = content.vector;
+            const controls = node("div", undefined, "filters");
+            const storeLabel = node("label", "Event store "), store = node("select");
+            for (const [name, counts] of Object.entries(source.epocs)) {
+              const label = `${name} · onset ${counts.onset_count ?? "unavailable"} · offset ${counts.offset_count ?? "unavailable"} · data ${counts.value_count ?? "unavailable"}`;
+              const option = node("option", label); option.value = name; store.append(option);
+            }
+            store.value = content.store;
+            store.onchange = () => { matStore = store.value; choiceOffset = 0; showDetail(); };
+            storeLabel.append(store); controls.append(storeLabel);
+            const arrayLabel = node("label", "Array "), array = node("select");
+            for (const [value, label] of [["onsets", "Onsets (s)"], ["offsets", "Offsets (s)"], ["values", "Data"]]) {
+              const option = node("option", label); option.value = value; array.append(option);
+            }
+            array.value = content.vector;
+            array.onchange = () => { matVector = array.value; choiceOffset = 0; showDetail(); };
+            arrayLabel.append(array); controls.append(arrayLabel); box.append(controls);
+            if (!content.array_present) box.append(node("p", "This array is unavailable in the source."));
+            else {
+              box.append(node("p", `Shape: ${content.shape.length ? content.shape.join(" × ") : "scalar"}`));
+              box.append(table(content.headers, content.rows, null, null, undefined, [true, true], `inspector:${detailTab}`));
+              box.append(pager(content.total, choiceOffset, n => { choiceOffset = n; showDetail(); }));
+            }
+          }
+        }
       } else if (detailTab === "Decoded choices" || detailTab === "Trials") {
         if (content.note) box.append(node("p", content.note));
         box.append(table(content.headers, content.rows, null, null, undefined, undefined, `inspector:${detailTab}`));
@@ -281,7 +331,7 @@
   window.Explorer = {
     inspect() {
       if (view === "data") {
-        detailTab = "Trials";
+        detailTab = sourceFormat === "tdt_mat" ? "MAT events" : "Trials";
         choiceOffset = 0;
         showDetail();
       }
@@ -291,7 +341,7 @@
     const active = document.activeElement;
     if (state.inspector_tab && state.inspector_tab !== lastNativeTab) {
       lastNativeTab = state.inspector_tab;
-      if (tabs.includes(lastNativeTab)) detailTab = lastNativeTab;
+      if (sourceFormat !== "tdt_mat" && tabs.includes(lastNativeTab)) detailTab = lastNativeTab;
     }
     const filters = JSON.stringify([view, state.filters, state.filter_values?.[view === "data" ? "sessions" : view]]);
     if (filters !== filterSnapshot && !$("batch-filters").contains(active)) { filterSnapshot = filters; renderFilters(); }

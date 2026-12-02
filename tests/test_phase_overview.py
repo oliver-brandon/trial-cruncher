@@ -291,7 +291,7 @@ def test_live_import_cancel_failure_stale_source_and_project_load(
             assert release.wait(5)
             return import_medpc_file(path, phase, metadata)
 
-        monkeypatch.setattr(import_worker, "import_medpc_file", controlled)
+        monkeypatch.setattr(import_worker, "import_recording", controlled)
         window.import_button.click()
         wait_until(app, entered.is_set)
         assert shown(view, b, 3) == "Pending" and shown(view, b, 13) == "Pending"
@@ -304,7 +304,7 @@ def test_live_import_cancel_failure_stale_source_and_project_load(
         assert not visible(view)
         view.status_filter.setCurrentText("Not imported")
         assert visible(view) == [b] and shown(view, b, 3) == "Not imported (cancelled)"
-        monkeypatch.setattr(import_worker, "import_medpc_file", import_medpc_file)
+        monkeypatch.setattr(import_worker, "import_recording", import_medpc_file)
         b.write_text("malformed")
         view.clear_filters()
         window.import_button.click()

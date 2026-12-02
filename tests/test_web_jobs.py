@@ -21,7 +21,7 @@ def test_cancel_preserves_completed_source_and_export_rechecks_it(
 ):
     first, second = (phase_input(name=name) for name in ("a.txt", "b.txt"))
     entered, release = Event(), Event()
-    original = import_worker.import_medpc_file
+    original = import_worker.import_recording
 
     def delayed(path, phase, annotation):
         entered.set()
@@ -29,7 +29,7 @@ def test_cancel_preserves_completed_source_and_export_rechecks_it(
             raise TimeoutError("Timed out waiting for the test to request cancellation.")
         return original(path, phase, annotation)
 
-    monkeypatch.setattr(import_worker, "import_medpc_file", delayed)
+    monkeypatch.setattr(import_worker, "import_recording", delayed)
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path))
     errors = []
     monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, msg: errors.append(msg))

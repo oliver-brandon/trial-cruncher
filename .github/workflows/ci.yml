@@ -46,7 +46,7 @@ jobs:
             python-version: "3.14"
             webengine: "0"
             paths: >-
-              tests/test_core.py tests/test_medpc.py tests/test_prl_metrics.py
+              tests/test_core.py tests/test_medpc.py tests/test_matlab.py tests/test_prl_metrics.py
               tests/test_phase_metrics.py tests/test_partial_sessions.py
               tests/test_aggregation.py tests/test_projects.py tests/test_exporters.py
               tests/test_excel.py tests/test_compact_export.py
@@ -64,7 +64,7 @@ jobs:
               tests/test_web_assignments.py tests/test_web_data.py
               tests/test_metadata_gui.py tests/test_animal_analysis_gui.py
               tests/test_assignment_selection.py tests/test_analysis_project_parity.py
-              tests/test_updates.py
+              tests/test_updates.py tests/test_mat_gui.py tests/test_matlab.py
           - os: macos-latest
             python-version: "3.12"
             webengine: "1"

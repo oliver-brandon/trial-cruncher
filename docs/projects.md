@@ -14,7 +14,7 @@ private alongside the research workspace. They are ignored by Git by default.
 3. Click **Open project…** to restore a saved setup. A successful open replaces the
    current file selection and phase assignments; save pending changes first if needed.
    Cancelling the picker or a validation/read failure preserves the current setup.
-4. Review changed/missing source messages, then click **Import Med-PC** to calculate
+4. Review changed/missing source messages, then click **Import recordings** to calculate
    results. Every project load requires import, even when fingerprints match: project
    files do not cache raw recordings or calculated results.
 5. Use **Check sources** to refresh source status without importing. Both export

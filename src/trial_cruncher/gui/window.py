@@ -190,7 +190,7 @@ class MainWindow(QMainWindow):
         self.add_files_button = QPushButton("Add files…")
         self.add_folder_button = QPushButton("Add folder…")
         self.clear_button = QPushButton("Clear selection")
-        self.import_button = QPushButton("Import Med-PC")
+        self.import_button = QPushButton("Import recordings")
         self.phase_button = QPushButton("Assign phases…")
         self.metadata_button = QPushButton("Session metadata…")
         self.phase_button.setToolTip(
@@ -463,7 +463,7 @@ class MainWindow(QMainWindow):
         self.review_changed.emit()
         self._mark_project_dirty()
         self.statusBar().showMessage(
-            "Phase assignments saved. Import Med-PC to apply; "
+            "Phase assignments saved. Import recordings to apply; "
             "exports use the last imported snapshot."
         )
 
@@ -531,8 +531,8 @@ class MainWindow(QMainWindow):
     def _import_result(self, result: ImportResult) -> None:
         self.import_results[result.source_file] = result
         self._source_issues.pop(result.source_file, None)
-        if result.raw is not None:
-            digest = result.raw["source_sha256"]
+        if result.source_sha256 is not None:
+            digest = result.source_sha256
             if self._source_hashes.get(result.source_file) != digest:
                 self._source_hashes[result.source_file] = digest
                 self._mark_project_dirty()
@@ -976,7 +976,7 @@ class MainWindow(QMainWindow):
                 self.extensions.setText(", ".join(project.extensions))
                 self.recursive.setChecked(project.recursive)
                 self.export_status.setText(
-                    "Project restored. Import Med-PC to calculate and review results."
+                    "Project restored. Import recordings to calculate and review results."
                 )
             self._source_hashes = {s.path: s.sha256 for s in project.sources}
             self._project_path, self._project_sha256 = result.path, result.file_sha256

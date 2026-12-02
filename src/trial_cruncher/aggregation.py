@@ -14,7 +14,7 @@ from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.analysis_plan import VERSION as VERSION
 from trial_cruncher.analysis_plan import AnalysisPlan
 from trial_cruncher.analysis_sort import SHEETS as SHEETS
-from trial_cruncher.processing import ImportResult, validate_reviewed_result
+from trial_cruncher.processing import ImportResult, reviewed_source_hashes, validate_reviewed_result
 from trial_cruncher.source_tracking import require_current_sources
 from trial_cruncher.tables import json_text
 
@@ -74,14 +74,15 @@ def build_analysis(
 ) -> dict[str, pd.DataFrame]:
     """Build fresh derived rows from one reviewed batch. Verify source bytes before analysis."""
     paths = sorted(set(paths), key=str)
-    require_current_sources(
-        {p: results[p].raw["source_sha256"] for p in paths if p in results and results[p].raw}
-    )
+    expected_hashes = reviewed_source_hashes(results, paths)
+    require_current_sources(expected_hashes)
     audit, cells, groups, hashes = _candidates(plan, results, paths, assignments)
     individual, observed, blocked = _select_metrics(plan, results, cells, groups, hashes)
     pooled = _pool(plan, cells, observed, blocked)
     comparison, labels = _compare(plan, audit, groups, observed, blocked)
-    return _tables(audit, individual, pooled, comparison, labels)
+    tables = _tables(audit, individual, pooled, comparison, labels)
+    require_current_sources(expected_hashes)
+    return tables
 
 
 def _candidates(plan, results, paths, assignments):
@@ -95,12 +96,20 @@ def _candidates(plan, results, paths, assignments):
             validate_reviewed_result(r)
         a = r.analysis_metadata if r else (assignments or {}).get(path, AnalysisMetadata())
         raw = r.raw if r else None
-        subject = raw["headers"].get("Subject") if raw else None
-        digest = raw["source_sha256"] if raw else None
-        phase = r.phase_summary.config.phase if r and r.phase_summary else None
+        subject = (
+            raw["headers"].get("Subject")
+            if raw
+            else r.session.subject_id
+            if r and r.session
+            else None
+        )
+        digest = r.source_sha256 if r else None
+        phase = r.imported_phase if r else None
         reason = None
         if a.included is not True:
             reason = a.inclusion_status
+        elif r and r.mat_recording is not None:
+            reason = "MATLAB behavioral metrics are unavailable"
         elif not r or r.error or not r.session or not r.summary or not r.phase_summary:
             reason = (r.error if r else None) or "Import required"
         elif not all((subject, a.condition, phase)):

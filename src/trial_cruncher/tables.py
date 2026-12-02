@@ -141,7 +141,7 @@ def _metric_record(metric: MetricResult) -> dict[str, Any]:
 
 def _provenance(session: Session, annotation: AnalysisMetadata | None = None) -> dict[str, Any]:
     metadata = session.metadata
-    raw = metadata.get("raw_medpc", {})
+    raw = metadata.get("raw_medpc") or metadata.get("raw_mat", {})
     return {
         "schema_version": SCHEMA_VERSION,
         "application_version": __version__,
@@ -153,8 +153,8 @@ def _provenance(session: Session, annotation: AnalysisMetadata | None = None) ->
         "program": metadata.get("program"),
         "reader_version": raw.get("reader_version"),
         "normalizer_version": metadata.get("normalizer_version"),
-        "time_origin": metadata.get("time_origin"),
-        "time_unit": metadata.get("time_unit"),
+        "time_origin": metadata.get("time_origin", raw.get("time_origin")),
+        "time_unit": metadata.get("time_unit", raw.get("time_unit")),
         "warnings_json": json_text(session.warnings),
         **(annotation or AnalysisMetadata()).export_fields(),
     }
@@ -168,7 +168,9 @@ def build_session_table(
     rows = []
     for session in sessions:
         summary = summaries.get(session.source_file) if summaries is not None else None
-        metric_values = {metric.name: metric.value for metric in summary.metrics} if summary else {}
+        metric_values = {name: None for name in METRIC_LABELS}
+        if summary:
+            metric_values.update({metric.name: metric.value for metric in summary.metrics})
         rows.append(
             {
                 **_provenance(session, (annotations or {}).get(session.source_file)),
@@ -247,6 +249,8 @@ def build_phase_table(
 ) -> pd.DataFrame:
     rows = []
     for session in sessions:
+        if session.metadata.get("format") == "tdt_mat":
+            continue
         phase = phases[session.source_file]
         rate = next(
             (m for m in summaries[session.source_file].metrics if m.name == MEDPC_RATE), None
