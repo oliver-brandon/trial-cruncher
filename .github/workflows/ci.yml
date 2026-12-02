@@ -45,12 +45,17 @@ jobs:
           - os: ubuntu-latest
             python-version: "3.14"
             webengine: "0"
+            # No Qt WebEngine in this subset. Every tests/test_mat_*.py file still
+            # runs: none import WebEngine. test_mat_gui.py skips its embedded
+            # renderer case unless TRIAL_CRUNCHER_WEBENGINE_TESTS=1.
             paths: >-
-              tests/test_core.py tests/test_medpc.py tests/test_prl_metrics.py
+              tests/test_core.py tests/test_medpc.py tests/test_matlab.py tests/test_prl_metrics.py
               tests/test_phase_metrics.py tests/test_partial_sessions.py
               tests/test_aggregation.py tests/test_projects.py tests/test_exporters.py
               tests/test_excel.py tests/test_compact_export.py
               tests/test_compact_excel.py
+              tests/test_mat_arrays.py tests/test_mat_exports.py tests/test_mat_gui.py
+              tests/test_mat_projects.py tests/test_mat_review.py
           - os: windows-latest
             python-version: "3.12"
             webengine: "1"
@@ -64,7 +69,9 @@ jobs:
               tests/test_web_assignments.py tests/test_web_data.py
               tests/test_metadata_gui.py tests/test_animal_analysis_gui.py
               tests/test_assignment_selection.py tests/test_analysis_project_parity.py
-              tests/test_updates.py
+              tests/test_updates.py tests/test_matlab.py
+              tests/test_mat_arrays.py tests/test_mat_exports.py tests/test_mat_gui.py
+              tests/test_mat_projects.py tests/test_mat_review.py
           - os: macos-latest
             python-version: "3.12"
             webengine: "1"
@@ -81,6 +88,7 @@ jobs:
       - name: Install Qt runtime libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libopengl0 libnss3
+      # SciPy is a core dependency, so this install covers the MAT tests.
       - run: python -m pip install -e '.[test]'
       - name: Lint
         if: runner.os == 'Linux' && matrix.python-version == '3.12'

@@ -162,6 +162,8 @@ def build_workbook(
     manifest: dict[str, Any],
     phases: pd.DataFrame,
     derived: dict[str, pd.DataFrame] | None = None,
+    mat_events: pd.DataFrame | None = None,
+    mat_arrays: pd.DataFrame | None = None,
 ) -> Workbook:
     """Prepare five sheets before reserving output; add Excel rules to the manifest."""
     quality = []
@@ -181,8 +183,20 @@ def build_workbook(
             **analysis_metadata_from_dict(item["analysis_metadata"]).export_fields(),
         }
         quality.append({**common, "record_type": "input"})
+        if item.get("format") == "tdt_mat":
+            quality.append(
+                {
+                    **common,
+                    "record_type": "format_capability",
+                    "metric": "behavioral metrics",
+                    "metric_status": "unavailable",
+                    "reasons_json": json_text(
+                        ["Behavioral metrics are unavailable for MATLAB recordings."]
+                    ),
+                }
+            )
         session = by_source.get(item["source_file"])
-        if session is not None:
+        if session is not None and session[0] is not None:
             metrics_json, policy = session
             quality.extend(_quality_rows(common, metrics_json, policy, "metric"))
     for row in phases[
@@ -211,6 +225,10 @@ def build_workbook(
         "Phase metrics": phases,
         "Quality": quality_table,
     }
+    if mat_events is not None:
+        tables["MAT event stores"] = mat_events
+    if mat_arrays is not None:
+        tables["MAT arrays"] = mat_arrays
     tables.update({SHEETS[name]: table for name, table in (derived or {}).items()})
     manifest["format"] = "xlsx"
     manifest["workbook_schema_version"] = "7"

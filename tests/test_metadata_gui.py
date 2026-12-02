@@ -199,7 +199,7 @@ def test_worker_freezes_metadata_and_retains_it_for_failures_and_stale_sources(
             assert release.wait(5)
         return real_import(path, phase, metadata)
 
-    monkeypatch.setattr(import_worker, "import_medpc_file", controlled)
+    monkeypatch.setattr(import_worker, "import_recording", controlled)
     window = MainWindow()
     try:
         window.add_paths([str(a), str(b)])

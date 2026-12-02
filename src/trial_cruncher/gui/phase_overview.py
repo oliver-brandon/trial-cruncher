@@ -97,7 +97,10 @@ class PhaseRow:
 
     @property
     def phase_key(self) -> str | None:
-        return (self.phase.config.phase or "") if self.phase else None
+        result = self.source.result
+        if self.source.source_issue or not result or result.error:
+            return None
+        return result.imported_phase or ""
 
     @property
     def status(self) -> str:
@@ -164,6 +167,8 @@ class PhaseRow:
         if column in (1, 25, 26):
             return self.source.value({1: 2, 25: 3, 26: 4}[column])
         result = self.source.result
+        if column == 2:
+            return result.imported_phase if result and not result.error else None
         if column in (27, 28, 29):
             if not result or result.error or not result.session:
                 return None
@@ -175,8 +180,6 @@ class PhaseRow:
         phase = self.phase
         if phase is None:
             return None
-        if column == 2:
-            return phase.config.phase
         if column in METRIC_COLUMNS:
             return self.metric(column).value
         if column in RATIO_COLUMNS:
@@ -199,7 +202,12 @@ class PhaseRow:
             return f"{value:.4f}" if isinstance(value, float) else str(value)
         if 31 <= column <= 33:
             return "Unassigned"
-        if column == 2 and self.phase:
+        if (
+            column == 2
+            and self.source.result
+            and not self.source.result.error
+            and not self.source.source_issue
+        ):
             return "Unassigned"
         if 4 <= column <= 24 and self.status == "Withheld":
             return "Withheld"
@@ -274,9 +282,7 @@ class PhaseRow:
                 "not a trial ID."
             )
         if column == 26:
-            lines.append(
-                "Original Start Date header; sorted as text, not inferred chronological order."
-            )
+            lines.append("Original source date; sorted as text, not inferred chronological order.")
         lines += list(self.source.warnings)
         return "\n".join(lines)
 
@@ -381,6 +387,11 @@ class PhaseProxy(BatchSortProxy):
             status = row.rate_status if self.rate_view else row.status
             if self.status == "Needs attention":
                 if status in ("Available", "Pending"):
+                    return False
+            elif (
+                self.status == "Warnings" and row.source.result and row.source.result.mat_recording
+            ):
+                if not row.source.warnings:
                     return False
             elif ("Not imported" if status.startswith("Not imported") else status) != self.status:
                 return False

@@ -16,7 +16,7 @@ a = Analysis(
     binaries=binaries,
     hiddenimports=["PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineCore",
                    "PySide6.QtWebChannel", "trial_cruncher.gui.web_shell", "velopack"] + hidden,
-    datas=[(str(package / "gui" / "web"), "trial_cruncher/gui/web")] + data + sum((copy_metadata(name) for name in ("trial-cruncher", "PySide6", "numpy", "pandas", "openpyxl")), []),
+    datas=[(str(package / "gui" / "web"), "trial_cruncher/gui/web")] + data + sum((copy_metadata(name) for name in ("trial-cruncher", "PySide6", "numpy", "pandas", "openpyxl", "scipy")), []),
 )
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=BUNDLE_APP_NAME,

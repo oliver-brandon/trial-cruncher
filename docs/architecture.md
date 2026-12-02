@@ -188,9 +188,11 @@ Future metrics must record their definitions and complete analysis configuration
 Future formats and row levels must retain missing-versus-zero
 distinctions and input/overwrite protection.
 
-For a new format, implement `Reader` and `Normalizer` using documented, de-identified
-examples. Handle classic MATLAB with SciPy and MATLAB v7.3 with h5py only after its
-actual nested layout/references are established. Med-PC exports similarly need a
+For a new format, use documented, de-identified examples. The classic TDTbin2mat
+reader extracts event stores and source provenance with SciPy, leaving behavioral
+interpretations unavailable. See [MATLAB recording support](matlab.md). MATLAB v7.3
+requires its actual nested layout and references to be established before support.
+Med-PC exports similarly need a
 documented dialect. The initial supported dialect is described in `medpc.md`;
 additional dialects require their own examples. Fail clearly on unsupported structures
 and ambiguous detection.

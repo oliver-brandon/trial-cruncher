@@ -90,6 +90,8 @@ class OverviewRow:
             return self.state
         if self.result.error or self.result.session is None:
             return "Failed"
+        if self.result.mat_recording is not None:
+            return "MAT events"
         if self.withheld:
             return "Withheld"
         if self.result.summary is None or any(m.value is None for m in self.result.summary.metrics):
@@ -126,6 +128,8 @@ class OverviewRow:
         if column == 3:
             return session.metadata.get("program") if session else headers.get("MSN") or None
         if column == 4:
+            if result and result.mat_recording:
+                return result.mat_recording.recording_date
             return headers.get("Start Date") or None
         if column == 5:
             return session.duration_s if session else None
@@ -173,9 +177,11 @@ class OverviewRow:
                 dict.fromkeys(reason for m in self.result.summary.metrics for reason in m.reasons)
             )
         elif column == 4:
-            lines.append("Original Start Date text; sorted as text, not a guessed calendar date.")
+            lines.append("Original source date text; sorted as text, not a guessed calendar date.")
         elif column == 5 and self.value(column) is None:
-            lines.append("Task duration S is unavailable; header elapsed time is not substituted.")
+            lines.append("Task duration is unavailable.")
+        if self.result and self.result.mat_recording and 5 <= column <= 13:
+            lines.append("Behavioral metrics are unavailable for this MAT recording.")
         lines += list(self.warnings)
         return "\n".join(lines)
 
@@ -295,7 +301,7 @@ class OverviewModel(QAbstractTableModel):
                         + "; unavailable/withheld values sort last."
                     )
                 if section == 4:
-                    return "Original Start Date header, sorted as text; no date format is inferred."
+                    return "Original source date text, sorted as text; no date format is inferred."
         return super().headerData(section, orientation, role)
 
 
@@ -330,7 +336,10 @@ class OverviewProxy(BatchSortProxy):
             quality = entry.quality
             category = "Not imported" if quality.startswith("Not imported") else quality
             if self.quality == "Needs attention":
-                if category not in ATTENTION_STATES:
+                if category not in ATTENTION_STATES and not entry.warnings:
+                    return False
+            elif self.quality == "Warnings" and category == "MAT events":
+                if not entry.warnings:
                     return False
             elif category != self.quality:
                 return False
@@ -361,6 +370,7 @@ class BatchOverview(QWidget):
                 "All statuses",
                 "Needs attention",
                 "Available",
+                "MAT events",
                 "Warnings",
                 "Withheld",
                 "Unavailable metrics",

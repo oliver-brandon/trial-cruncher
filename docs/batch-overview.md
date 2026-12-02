@@ -11,7 +11,7 @@ calculate new metrics, average sessions, infer identifiers, or change source fil
 
 ## Review and navigation
 
-Add files or a folder, then click **Import Med-PC**. The overview updates as each file
+Add files or a folder, then click **Import recordings**. The overview updates as each file
 finishes. Click a row, or move between rows with the keyboard, to review its source,
 metrics, decoded choices, warnings, and checks below. Drag the divider to give the
 overview or review more space. The layout selector at the upper right also offers
@@ -24,6 +24,9 @@ see its full source path. Hover over quality or metric cells for warnings,
 unavailability/withholding reasons, and import errors. Missing raw fields display
 **Unavailable**. Subject identifiers keep their original text, including leading zeroes.
 Raw headers remain visible for an unsupported program if extraction succeeded.
+Supported TDT MATLAB recordings show **MAT events** quality and their source date.
+Their behavioral metrics and subject ID are unavailable. Select a MAT row to browse
+its event stores in the inspector. See [MATLAB recording support](matlab.md).
 
 Selection follows the full resolved source path, not the current row number or
 filename. Sorting cannot switch the reviewed source, and identically named files

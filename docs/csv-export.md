@@ -13,6 +13,10 @@ warnings, errors, metric unavailability reasons, and the original row number in 
 records configuration and software versions. Failed and unimported inputs appear in
 metadata and the manifest. Filters and inclusion flags do not limit the export.
 
+When MATLAB recordings are included, `mat_event_stores.csv` lists their store
+inventory and Data includes a Source file column. Behavioral metrics remain blank
+for MATLAB rows. See [MATLAB recording support](matlab.md).
+
 Enter a folder name on the Export tab before choosing the parent folder. The default
 uses the local date and saved project name in `YYYYMMDD-trial-cruncher-export-projectname`
 form, with `unsaved` for a project that has not been saved. If that name exists,
@@ -33,6 +37,10 @@ warnings, regardless of which file is highlighted or hidden by overview filters.
 filtering change only the GUI view; the visible/total file count states that import
 and export use the full batch. The button is disabled until a
 successful import exists, and while discovery, import, or export is active.
+
+MATLAB recordings also add `mat_event_stores.csv` and `mat_arrays.csv`. The array
+table lists each field independently in one-based MATLAB column-major order. It
+stores nonfinite values as literal `NaN`, `+Inf`, and `-Inf` text.
 
 Failed and unimported inputs have explicit statuses in the manifest; they are not
 represented as successful empty sessions. Cancelling import leaves completed sessions

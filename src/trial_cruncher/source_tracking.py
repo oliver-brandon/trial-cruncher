@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from os import fstat, stat_result
 from pathlib import Path
+from typing import BinaryIO
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,17 @@ class SourceCheck:
 
 def source_sha256(path: Path) -> str:
     """Hash a regular file; reject files changed/replaced during the read."""
+    return _hash_source(path)
+
+
+def copy_source_snapshot(path: Path, destination: BinaryIO) -> str:
+    """Copy a stable source into a seekable stream and return its SHA-256."""
+    digest = _hash_source(path, destination)
+    destination.seek(0)
+    return digest
+
+
+def _hash_source(path: Path, destination: BinaryIO | None = None) -> str:
     before = path.stat()
     if not stat.S_ISREG(before.st_mode):
         raise OSError("Source is not a regular file.")
@@ -29,6 +41,8 @@ def source_sha256(path: Path) -> str:
             raise OSError("Source is not a regular file.")
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(block)
+            if destination is not None:
+                destination.write(block)
         finished = fstat(stream.fileno())
     after = path.stat()
 

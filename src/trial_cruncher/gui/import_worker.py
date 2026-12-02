@@ -7,7 +7,7 @@ from threading import Event
 from PySide6.QtCore import QObject, QRunnable, Signal, Slot
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
-from trial_cruncher.processing import ImportResult, import_medpc_file
+from trial_cruncher.processing import ImportResult, import_recording
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ class ImportWorker(QRunnable):
                 if self._cancel.is_set():
                     break
                 try:
-                    result = import_medpc_file(path, self.phases.get(path), self.metadata.get(path))
+                    result = import_recording(path, self.phases.get(path), self.metadata.get(path))
                 except Exception:
                     logger.exception("Unexpected import failure", extra={"path": path})
                     result = ImportResult(

@@ -37,6 +37,9 @@ On Windows PowerShell set `$env:TRIAL_CRUNCHER_WEBENGINE_TESTS = "1"` before
 running `pytest`. The tests use a local WebEngine page, native picker test doubles,
 synthetic recordings and the real background workers. Run these tests in an
 environment that permits Chromium subprocesses. CI enables this suite in the Ubuntu full run and in the selected macOS and Windows tests.
+To exercise an available local MATLAB recording through the embedded interface,
+set `TRIAL_CRUNCHER_MAT_SAMPLE` to its path as well as enabling the WebEngine tests.
+The recording remains local and is not a committed fixture.
 For interactive desktop testing, launch `trial-cruncher --gui` with the normal
 platform plugin and exercise the system file picker and display scaling.
 
@@ -106,7 +109,11 @@ IDs, missing/zero/false values, Quality reasons, and complete Provenance chunks.
 `results.xlsx` in Microsoft Excel for native rendering verification when available.
 Routine CI runs the full suite on Ubuntu with Python 3.12, scientific and export
 compatibility checks on Ubuntu 3.14, and focused file-safety, project, and embedded
-GUI checks on macOS and Windows with Python 3.12. Lint runs once in the Ubuntu 3.12 job. Tag pushes do not
+GUI checks on macOS and Windows with Python 3.12. The 3.14 job and the native
+macOS/Windows jobs run every `tests/test_mat_*.py` file. Qt WebEngine stays off on
+3.14; `test_mat_gui.py` still runs there because its embedded-renderer case skips
+unless `TRIAL_CRUNCHER_WEBENGINE_TESTS=1`. SciPy comes from the core install
+(`pip install -e '.[test]'`), not a separate extra. Lint runs once in the Ubuntu 3.12 job. Tag pushes do not
 start a duplicate ordinary CI run. For dependency upgrades or broader verification,
 dispatch CI with **full_matrix** selected to run the full suite on all three systems
 and both Python versions. Release jobs call this same full matrix for their exact
@@ -133,7 +140,7 @@ discarding observations. Never commit real research files or secrets; ignored
 Dependencies use compatible minimum versions rather than a lockfile in this initial
 foundation. For reproducible research deployments, record the actual resolved
 environment and all analysis configuration. Current CSV and Excel manifests record runtime
-versions (including SciPy and h5py when installed), import/export scope, and the PRL definition set/version and strict
+versions (including SciPy), import/export scope, and the PRL definition set/version and strict
 eligibility policy. Additional metric configuration must be recorded when implemented. Do not describe a passing test run as scientific validation.
 
 No license or author identity has been assigned. Publishing and licensing decisions

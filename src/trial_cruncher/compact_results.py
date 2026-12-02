@@ -52,7 +52,7 @@ def data_values(result: ImportResult) -> tuple[Cell, ...]:
     phase = result.phase_summary
     values: dict[str, Cell] = {
         "ID": result.session.subject_id if result.session else None,
-        "Phase": phase.config.phase if phase else None,
+        "Phase": result.imported_phase,
         "Treatment": result.analysis_metadata.condition,
         "Trials to criterion": phase.diagnostics.criterion_choice_ordinal if phase else None,
     }
@@ -64,6 +64,11 @@ def data_values(result: ImportResult) -> tuple[Cell, ...]:
 
 def data_reasons(result: ImportResult) -> dict[str, str]:
     """Explain unavailable values independently for each displayed column."""
+    if result.mat_recording is not None:
+        return dict.fromkeys(
+            (*_METRIC_NAMES, "Trials to criterion"),
+            "Raw TDT events are available. Behavioral choices and outcomes have not been mapped.",
+        )
     metrics = _metrics(result)
     reasons: dict[str, str] = {}
     for column, name in _METRIC_NAMES.items():

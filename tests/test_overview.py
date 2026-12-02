@@ -349,7 +349,7 @@ def test_live_sort_filter_cancellation_and_reimport_clear_stale_values(
             assert release.wait(5)
             return import_medpc_file(path, phase, metadata)
 
-        monkeypatch.setattr(import_worker, "import_medpc_file", controlled)
+        monkeypatch.setattr(import_worker, "import_recording", controlled)
         window.import_button.click()
         wait_until(app, entered.is_set)
         overview = window.overview
@@ -372,7 +372,7 @@ def test_live_sort_filter_cancellation_and_reimport_clear_stale_values(
         overview.clear_filters()
         assert shown(overview, first, 6) == "2"
         second.write_text("Malformed on re-read")
-        monkeypatch.setattr(import_worker, "import_medpc_file", import_medpc_file)
+        monkeypatch.setattr(import_worker, "import_recording", import_medpc_file)
         window.import_button.click()
         wait_until(app, lambda: window._import_worker is None)
         assert shown(overview, second, 1) == "Failed"

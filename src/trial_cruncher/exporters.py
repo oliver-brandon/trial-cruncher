@@ -6,9 +6,9 @@ import platform
 import re
 import shutil
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import version
 from itertools import count
 from pathlib import Path
 from typing import Literal, Protocol
@@ -27,7 +27,13 @@ from trial_cruncher.prl_metrics import (
     METRIC_LABELS,
     METRIC_UNITS,
 )
-from trial_cruncher.processing import ImportResult, validate_reviewed_result
+from trial_cruncher.processing import (
+    ImportResult,
+    exported_mat_source,
+    resolved_mat_source_differs,
+    reviewed_source_hashes,
+    validate_reviewed_result,
+)
 from trial_cruncher.source_tracking import require_current_sources
 from trial_cruncher.tables import (
     SCHEMA_VERSION,
@@ -125,13 +131,7 @@ class CSVExporter:
 
 
 def _dependency_versions() -> dict[str, str]:
-    versions = {name: version(name) for name in ("pandas", "numpy", "openpyxl", "PySide6")}
-    for optional in ("scipy", "h5py"):
-        try:
-            versions[optional] = version(optional)
-        except PackageNotFoundError:
-            continue
-    return versions
+    return {name: version(name) for name in ("pandas", "numpy", "openpyxl", "PySide6", "scipy")}
 
 
 def export_import_results(
@@ -158,13 +158,33 @@ def export_import_results(
         default_export_folder_name() if folder_name is None else folder_name
     )
     paths = tuple(sorted(set(selected_paths), key=str))
+    if any(not path.is_absolute() for path in paths):
+        # Use the selected path for verification, including when it is a symlink.
+        absolute = tuple(path.absolute() for path in paths)
+        if len(set(absolute)) != len(paths):
+            raise ValueError("The same source was selected more than once; remove duplicate paths.")
+        results = {
+            path.absolute(): replace(result, source_file=result.source_file.absolute())
+            for path in paths
+            if (result := results.get(path)) is not None
+        }
+        assignments = {path.absolute(): value for path, value in (assignments or {}).items()}
+        paths = tuple(sorted(absolute, key=str))
     sessions = []
     summaries = {}
     phases = {}
     annotations = {}
     inputs = []
+    selected_by_source: dict[Path, Path] = {}
     for path in paths:
         result = results.get(path)
+        source = exported_mat_source(path, result)
+        if source in selected_by_source:
+            raise ValueError(
+                f"Two selections identify the same recording: {selected_by_source[source]} "
+                f"and {path}. Select one path and review its assignments before exporting."
+            )
+        selected_by_source[source] = path
         annotation = (
             result.analysis_metadata
             if result
@@ -182,31 +202,38 @@ def export_import_results(
             annotations[session.source_file] = annotation
             summaries[session.source_file] = result.summary
             phases[session.source_file] = result.phase_summary
+        if (
+            result
+            and result.mat_recording
+            and resolved_mat_source_differs(
+                path, result.mat_recording.source_file, result.mat_recording.source_sha256
+            )
+        ):
+            raise ValueError("Selected MAT source differs from the reviewed recording; re-import.")
         raw = result.raw if result else None
-        inputs.append(
-            {
-                "source_file": str(path),
-                "status": "exported"
-                if session is not None
-                else "failed"
-                if result is not None
-                else "not_imported",
-                "error": result.error if result else None,
-                "source_sha256": raw.get("source_sha256") if raw else None,
-                "warnings": session.warnings if session else raw.get("warnings", ()) if raw else (),
-                "analysis_metadata": asdict(annotation),
-                "analysis_metadata_sha256": annotation.sha256,
-                "analysis_metadata_source": "manual" if annotation.is_assigned else "unassigned",
-                "analysis_inclusion_status": annotation.inclusion_status,
-            }
-        )
+        item = {
+            "source_file": str(source),
+            "status": "exported"
+            if session is not None
+            else "failed"
+            if result is not None
+            else "not_imported",
+            "error": result.error if result else None,
+            "source_sha256": raw.get("source_sha256") if raw else None,
+            "warnings": session.warnings if session else raw.get("warnings", ()) if raw else (),
+            "analysis_metadata": asdict(annotation),
+            "analysis_metadata_sha256": annotation.sha256,
+            "analysis_metadata_source": "manual" if annotation.is_assigned else "unassigned",
+            "analysis_inclusion_status": annotation.inclusion_status,
+        }
+        if result and result.mat_recording is not None:
+            item["source_sha256"] = result.source_sha256
+            item["format"] = "tdt_mat"
+            item["mat_recording"] = result.mat_recording.record()
+        inputs.append(item)
     if not sessions:
         raise ValueError("Import at least one supported session before exporting.")
-    expected_hashes = {
-        path: results[path].raw.get("source_sha256")
-        for path in paths
-        if results.get(path) and results[path].raw is not None
-    }
+    expected_hashes = reviewed_source_hashes(results, paths)
     if analysis_plan is None or profile == "compact":
         require_current_sources(expected_hashes)
         derived = {}
@@ -220,6 +247,20 @@ def export_import_results(
             "choices.csv": build_choice_table(sessions, phases, annotations),
             "phase_metrics.csv": build_phase_table(sessions, phases, summaries, annotations),
         }
+        mat_recordings = [
+            r.mat_recording
+            for path in paths
+            if (r := results.get(path)) and not r.error and r.mat_recording is not None
+        ]
+        if mat_recordings:
+            from trial_cruncher.compact_export import mat_inventory
+            from trial_cruncher.excel import MAX_ROWS
+            from trial_cruncher.mat_tables import mat_array_table
+
+            tables["mat_event_stores.csv"] = mat_inventory(inputs)
+            tables["mat_arrays.csv"] = mat_array_table(
+                mat_recordings, max_rows=MAX_ROWS if export_format == "xlsx" else None
+            )
         tables.update(derived)
     manifest = {
         "schema_version": SCHEMA_VERSION,
@@ -283,6 +324,7 @@ def export_import_results(
                     "configuration": asdict(phase.config),
                 }
                 for p, phase in phases.items()
+                if phase is not None
             ],
         },
         "serialization": {
@@ -312,6 +354,17 @@ def export_import_results(
             else {}
         ),
     }
+    if any("mat_recording" in item for item in inputs):
+        manifest["configuration"]["mat_recording"] = {
+            "event_stores": "Raw TDT event-store inventory; event meanings are not inferred",
+            "behavioral_metrics": "Unavailable for MATLAB recordings",
+        }
+        if profile == "detailed":
+            manifest["configuration"]["mat_recording"]["arrays"] = (
+                "Independent onset, offset and data arrays. One-based MATLAB linear index "
+                "in column-major order. Onsets and offsets are TDT recording-clock seconds. "
+                "Nonfinite elements are literal NaN, +Inf and -Inf."
+            )
     workbook = None
     if profile == "compact":
         from trial_cruncher.compact_export import compact_tables
@@ -350,6 +403,8 @@ def export_import_results(
             manifest,
             tables["phase_metrics.csv"],
             derived,
+            tables.get("mat_event_stores.csv"),
+            tables.get("mat_arrays.csv"),
         )
     manifest_text = json_text(manifest)
     destination = _create_export_folder(parent.resolve(), folder_name)

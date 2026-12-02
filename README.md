@@ -9,16 +9,16 @@ not need to have trials.
 
 ## Quick start for a recording batch
 
-1. In **Import**, add the files or folder, assign phases and treatments, and choose **Import Med-PC**.
-2. In **Review → Sessions**, read one row per recording. Hover over a column for its meaning or an unavailable metric for its reason. Select a row and choose **Inspect recording** to see its choices, counts, or source text.
-3. In **Export**, edit **Folder name** if desired, then choose **Save Excel workbook…**. Start with **Data**, click an animal ID for its trials, and use **Metadata** to look up a recording or a blank result.
+1. In **Import**, add the files or folder, assign phases and treatments, and choose **Import recordings**.
+2. In **Review → Sessions**, read one row per recording. Hover over a column for its meaning or an unavailable metric for its reason. Select a row and choose **Inspect recording** to review the source details. MAT recordings show their event stores and arrays.
+3. In **Export**, edit **Folder name** if desired, then choose **Save Excel workbook…**. Start with **Data**, use **Metadata** to look up a recording or a blank result, and open **MAT event stores** for an inventory of any MATLAB recordings.
 
 ## Current functionality
 
 - Installable `src/` package and help/version command line interface.
 - Embedded Qt WebEngine workspace with native file and folder selection, configurable extensions,
-  optional recursive discovery, duplicate removal, and clear selection. Import Med-PC
-  sessions and review details, decoded choices, warnings/checks, and source text.
+  optional recursive discovery, duplicate removal, and clear selection. Review Med-PC
+  sessions and TDT MATLAB recordings in the same batch.
 - Batch session overview with numeric sorting, text/program/quality filters, explicit
   missing and withheld values, and click-through review of each source.
 - Batch phase-results comparison with error/criterion, win-stay, and lose-shift
@@ -30,6 +30,9 @@ not need to have trials.
 - A read-only Med-PC text reader and PRL normalizer for the confirmed `PRL_BO`,
   `PRL_OPTO`, and `PRL_OPTO_CORSTIM` programs, with choice decoding, source provenance, and saved-count
   consistency checks. Use the GUI, `--inspect-medpc FILE`, or the Python API.
+- A read-only reader for classic TDTbin2mat MATLAB recordings. Review raw event stores
+  in the GUI or inspect their inventory with `--inspect-mat FILE`. Behavioral metrics
+  are unavailable for these recordings until their task-specific meanings are established.
 - Background imports with progress, per-file failure isolation, and cancellation
   after the current file. Completed results remain available for review.
 - Manual condition/treatment and Include/Exclude/Not reviewed
@@ -40,7 +43,7 @@ not need to have trials.
   and a manifest accounting for failed/unimported inputs.
 - Synthetic unit tests, offscreen GUI integration tests, Ruff, and GitHub Actions.
 
-**Med-PC import review is available in the GUI, CLI, and Python API.**
+**Med-PC and supported MATLAB import review are available in the GUI, CLI, and Python API.**
 GUI CSV and Excel export of sessions and choices is available with provenance and an export
 manifest. Seven PRL session-summary metrics are implemented with the approved strict
 withholding policy. Eight phase-level accuracy, error, and strategy metrics are also
@@ -49,11 +52,12 @@ Med-PC trials per minute uses validated recorded choices and S. The separately
 defined MAT-derived rate and other metric families remain future work.
 Extensions identify candidates only. Other formats/programs require representative
 example files and documented schemas. Synthetic tests verify software behavior, not
-scientific validity. See [Med-PC support and confirmed rules](docs/medpc.md).
+scientific validity. See [Med-PC support and confirmed rules](docs/medpc.md) and
+[MATLAB recording support](docs/matlab.md).
 
 ## Planned capabilities
 
-Batch import of MATLAB (including v7.3) and Med-PC exports; task-specific normalization
+Additional MATLAB layouts, including v7.3; task-specific normalization
 and event identification; configurable and documented behavioral metrics; trial,
 session, subject, and group tables; and CSV/Excel export with reproducibility metadata.
 Planned analysis paradigms include operant conditioning, reinforcement learning,
@@ -62,7 +66,7 @@ to three confirmed PRL program names; it does not impose their conventions on ot
 
 The eventual workflow is **Import Files → Select Paradigm → Configure Metrics →
 Process Batch → Review Results → Export Tables**. The desktop currently supports file
-selection, Med-PC import review, seven PRL session summaries, eight phase metrics,
+selection, Med-PC and TDT MATLAB import review, seven PRL session summaries, eight phase metrics,
 manual phase assignment, and CSV/Excel export. Additional task configuration and
 metric families remain future work.
 
@@ -90,6 +94,8 @@ trial-cruncher --version
 trial-cruncher --gui
 # Inspect one supported Med-PC session without launching Qt:
 trial-cruncher --inspect-medpc "data/your-session.txt"
+# Inspect one supported TDT MATLAB recording without launching Qt:
+trial-cruncher --inspect-mat "data/your-recording.mat"
 ```
 
 `trial-cruncher-gui` also launches the desktop window. `python -m trial_cruncher`
@@ -99,13 +105,12 @@ Qt's platform libraries are needed for interactive GUI use. The PySide6 distribu
 includes Qt WebEngine and Qt WebChannel. The application loads its bundled HTML, CSS,
 and JavaScript on launch and works offline.
 
-The standard installation covers Med-PC import, analysis, projects, and both export
-formats. If your own scripts use SciPy or h5py, install the optional libraries with
-`python -m pip install -e '.[matlab]'`. Trial Cruncher currently supports discovery
-of MATLAB files and requires Med-PC text for import.
+The standard installation includes SciPy and supports Med-PC and classic TDT MATLAB
+import, projects, and both export formats. MATLAB v7.3 input is not supported by the
+current reader.
 
 The top tabs group controls by task. Start in **Import** to add recordings, assign
-phases and metadata, and run **Import Med-PC**. **File options…** opens the extension
+phases and metadata, and run **Import recordings**. **File options…** opens the extension
 filter, subfolder setting, and Clear selection. After an import with usable results,
 the window advances from Import to **Review**. The **Sessions** table shows File and Quality, followed by the same recording columns as the exported Data sheet. Select a row
 for details, then choose **Export results…** for CSV or Excel.
@@ -138,13 +143,13 @@ phase (for example, Reversal 2). In either editor, search by source path, then c
 individual checkboxes or filenames to build a selection. Shift-click extends a range.
 The header checkbox selects all matching recordings across pages.
 Choose the phase or metadata value, then click **Apply to selected**. The button shows
-the number of selected files. **Apply to all files** is also available. Save, then click **Import Med-PC** to read
+the number of selected files. **Apply to all files** is also available. Save, then click **Import recordings** to read
 the full batch with those assignments. Blank phases leave phase metrics unavailable.
-Each file has one fixed contingency under the confirmed no-omission protocol.
+Each supported Med-PC PRL file has one fixed contingency under the confirmed no-omission protocol.
 Pending phase edits apply only on re-import; exports use the reviewed snapshot. Under **More views → Session diagnostics**, the overview shows one row per file
 with subject, program, recorded date, duration, seven metrics, and quality status. Sort
 by clicking column headings; combine search, program, and quality filters to find
-sessions needing attention. Click a row to review it below:
+sessions needing attention. Click a Med-PC row to review it below:
 
 - **Session details:** identifiers, task duration from `S`, original headers, and provenance.
 - **Session metrics:** summary cards above the complete table of five choice/outcome counts, proportion correct, and Med-PC trials
@@ -158,7 +163,11 @@ sessions needing attention. Click a row to review it below:
 - **Warnings and checks:** per-file problems and saved-count comparisons.
 - **Source text:** the read-only original decoded export text.
 
-Quality distinguishes Available, Warnings, Withheld, Unavailable metrics, Failed,
+For a MAT row, the inspector shows **MAT events**, session details, analysis metadata,
+and warnings. Select a store and array to inspect raw values in pages. MAT subject ID,
+choice, reward, and behavioral metrics remain unavailable. See [MATLAB recording support](docs/matlab.md).
+
+Quality distinguishes Available, MAT events, Warnings, Withheld, Unavailable metrics, Failed,
 and unimported/pending files. Missing values remain **Unavailable**, withheld metrics
 say **Withheld**, and real zeroes stay numeric. A failed file does not stop other imports.
 See [batch overview](docs/batch-overview.md) for status meanings and sorting rules.
@@ -194,6 +203,8 @@ choices. Trials/min is the whole-session Med-PC rate using recorded choices and 
 
 The concise CSV export contains `data.csv`, `trials.csv`, `metadata.csv`, and
 `manifest.json`. The Excel export contains `results.xlsx` and `manifest.json`.
+When the batch includes MAT recordings, the concise export adds a MAT event-store
+inventory. Detailed exports also include the raw event arrays.
 Open **Detailed exports** when you need the full versioned tables and animal
 analysis tables.
 
@@ -229,7 +240,7 @@ an enabled plan includes all four analysis tables in their reproducible export o
 Use **Save project** to store the selected paths, phase assignments, analysis
 configuration, source hashes, manual analysis metadata/inclusion, and discovery settings in a `.tcproj.json` file.
 **Open project…** restores the setup and reports changed or missing sources. Click
-**Import Med-PC** after opening to rebuild results; project files contain setup,
+**Import recordings** after opening to rebuild results; project files contain setup,
 not cached calculations. **Check sources** refreshes source status without importing.
 Both exports verify source content and require re-import of changed files.
 See [saved projects and source verification](docs/projects.md).
@@ -258,6 +269,7 @@ src/trial_cruncher/
   models.py                Canonical records and calculated results
   readers.py               Content detection and raw extraction contract
   medpc.py                 Med-PC text extraction and raw provenance
+  matlab.py                TDT MATLAB event-store extraction and provenance
   normalization.py         Raw-to-canonical conversion contract
   prl.py                   Confirmed PRL choice decoding and count validation
   processing.py            GUI-independent single-file import results/errors

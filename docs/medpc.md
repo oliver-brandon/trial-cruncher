@@ -36,7 +36,7 @@ with warnings (argument usage errors also follow argparse's exit code 2). This i
 an inspection command, not a CSV/Excel export pipeline.
 
 For GUI review, launch `trial-cruncher --gui`, add files or a folder, and click
-**Import Med-PC**. Click a file to browse Session details, Decoded choices, Warnings
+**Import recordings**. Click a file to browse Session details, Decoded choices, Warnings
 and checks, and Source text. The Session metrics tab shows the seven owner-approved
 PRL summaries, with strict withholding and diagnostic counts; see
 [their definitions](prl-session-metrics.md). The same reader and normalizer drive both interfaces.
@@ -189,8 +189,9 @@ explicitly documented in exclusion metadata. See
 [partial-session validation](partial-session-validation.md) for evidence and limits.
 
 Seven PRL session-summary metrics are implemented separately from extraction and
-normalization. Additional metric families, configurable batch analysis,
-general Med-PC dialect support, and a MATLAB reader remain future work.
+normalization. Additional metric families, configurable batch analysis, and
+general Med-PC dialect support remain future work. The separate
+[MATLAB reader](matlab.md) imports TDT event stores without interpreting them as Med-PC choices.
 Session CSV schema 5 includes the seven calculated values with versioned definitions,
 strict withholding reasons, and diagnostics; raw observations remain unchanged.
 Excel export also supports the same reviewed tables; see [Excel export](excel-export.md).

@@ -12,8 +12,8 @@ from openpyxl.utils import get_column_letter, quote_sheetname
 from openpyxl.worksheet.hyperlink import Hyperlink
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
-from trial_cruncher.compact_export import compact_metadata
-from trial_cruncher.compact_results import COLUMN_GUIDE, DATA_COLUMNS, data_values, trial_values
+from trial_cruncher.compact_export import compact_data, compact_metadata, mat_inventory
+from trial_cruncher.compact_results import COLUMN_GUIDE, trial_values
 from trial_cruncher.excel import (
     MAX_COLUMNS,
     MAX_ROWS,
@@ -104,7 +104,7 @@ def build_compact_workbook(
         for p in paths
         if p in results and results[p].session is not None and not results[p].error
     ]
-    data = pd.DataFrame([data_values(r) for r in selected], columns=DATA_COLUMNS, dtype=object)
+    data = compact_data(results, paths)
     workbook = Workbook()
     workbook.remove(workbook.active)
     workbook.properties.creator = "Trial Cruncher"
@@ -114,15 +114,21 @@ def build_compact_workbook(
     data_rows = {result.source_file: row for row, result in enumerate(selected, 2)}
     groups = defaultdict(list)
     for result in selected:
+        if result.mat_recording is not None:
+            continue
         subject = result.session.subject_id
         groups[(subject, None if subject else result.source_file)].append(result)
     used = {"data", "metadata", "history"}
+    if any("mat_recording" in item for item in manifest["inputs"]):
+        used.add("mat event stores")
+    animal_sheets = []
     for (subject, _), sessions in groups.items():
         if len(sessions) * 4 - 1 > MAX_COLUMNS:
             raise ValueError(
                 "Animal choices exceed Excel's worksheet column limit; use CSV export."
             )
         sheet = workbook.create_sheet(_sheet_name(subject or "Unassigned", used))
+        animal_sheets.append(sheet.title)
         sheet.freeze_panes = "A3"
         for index, result in enumerate(sessions):
             col = index * 4 + 1
@@ -152,6 +158,10 @@ def build_compact_workbook(
                     )
                 for j, value in enumerate((ordinal, correct, rewarded)):
                     _write_literal(sheet, ordinal + 2, col + j, value, overflow)
+    event_stores = None
+    if any("mat_recording" in item for item in manifest["inputs"]):
+        event_stores = mat_inventory(manifest["inputs"])
+        _write_frame(workbook.create_sheet("MAT event stores"), event_stores, overflow)
     metadata = compact_metadata(results, paths, assignments, manifest)
     # Overflow is appended to Metadata. Preserve the existing serializer's
     # literal-text, Unicode and formula-injection protections.
@@ -185,10 +195,15 @@ def build_compact_workbook(
         "Choice: 1 correct, 0 incorrect; Outcome: 1 rewarded, 0 unrewarded; blank unavailable."
     )
     manifest["tables"] = {
-        "Data": {"rows": len(data), "columns": list(DATA_COLUMNS)},
+        "Data": {"rows": len(data), "columns": list(data.columns)},
         "Metadata": {"rows": len(metadata), "columns": list(metadata.columns)},
     }
-    manifest["animal_sheets"] = workbook.sheetnames[1:-1]
+    if event_stores is not None:
+        manifest["tables"]["MAT event stores"] = {
+            "rows": len(event_stores),
+            "columns": list(event_stores.columns),
+        }
+    manifest["animal_sheets"] = animal_sheets
     manifest["serialization"] = {
         "missing": "blank cell; see Metadata for metric reasons",
         "text": "literal text, with overflow chunks in Metadata",

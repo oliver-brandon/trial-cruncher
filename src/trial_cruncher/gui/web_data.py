@@ -4,9 +4,11 @@ The existing Qt models remain responsible for sorting, filtering, formatting,
 and the distinction between unavailable and zero-valued observations.
 """
 
+import math
 from itertools import islice
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import Qt
 
 from trial_cruncher.compact_results import COLUMN_GUIDE, DATA_COLUMNS, data_reasons, trial_values
@@ -86,16 +88,14 @@ def batch(window: MainWindow, view: str, offset: int = 0, limit: int = 100) -> d
         entry = proxy.sourceModel().row(source_row)
         path = entry.path
         result = window.import_results.get(path)
-        imported_phase = (
-            result.phase_summary.config.phase if result and result.phase_summary else None
-        )
+        imported_phase = result.imported_phase if result and result.session else None
         assigned_phase = window.phase_assignments.get(path)
         rows.append(
             {
                 "path": str(path),
                 "cells": [str(proxy.index(position, col).data() or "") for col in columns],
                 "pending_phase": bool(
-                    result and result.phase_summary and assigned_phase != imported_phase
+                    result and result.session and assigned_phase != imported_phase
                 ),
                 "imported_phase": imported_phase,
                 "assigned_phase": assigned_phase,
@@ -175,12 +175,11 @@ def compact_batch(window: MainWindow, offset: int, limit: int) -> dict:
                 ],
                 "pending_phase": bool(
                     entry.result
-                    and entry.result.phase_summary
-                    and window.phase_assignments.get(entry.path)
-                    != entry.result.phase_summary.config.phase
+                    and entry.result.session
+                    and window.phase_assignments.get(entry.path) != entry.result.imported_phase
                 ),
-                "imported_phase": entry.result.phase_summary.config.phase
-                if entry.result and entry.result.phase_summary
+                "imported_phase": entry.result.imported_phase
+                if entry.result and entry.result.session
                 else None,
                 "assigned_phase": window.phase_assignments.get(entry.path),
             }
@@ -239,11 +238,69 @@ def _widget_table(table) -> dict:
     return {"headers": headers, "rows": rows}
 
 
+def _mat_section(window: MainWindow, section: str, offset: int, limit: int) -> dict:
+    """Page one raw epoc array without treating its elements as behavioral trials."""
+    path = window._reviewed_path
+    result = window.import_results.get(path)
+    recording = (
+        result.mat_recording
+        if result and not result.error and path not in window._source_issues
+        else None
+    )
+    if recording is None:
+        return {"available": False, "message": "No imported MATLAB recording for this session."}
+
+    if not recording.epocs:
+        return {
+            "available": True,
+            "source": recording.record(),
+            "message": "The MATLAB recording has no event stores.",
+        }
+
+    parts = section.split(":", 2)
+    requested_store = parts[1] if len(parts) > 1 else ""
+    store = requested_store if requested_store in recording.epocs else next(iter(recording.epocs))
+    vector = parts[2] if len(parts) > 2 else "onsets"
+    if vector not in ("onsets", "offsets", "values"):
+        raise ValueError("Unknown MATLAB event store or array.")
+    epoc = recording.epocs[store]
+    values = getattr(epoc, vector)
+    total = values.size if values is not None else 0
+
+    def text_value(value):
+        value = value.item()
+        if isinstance(value, float) and not math.isfinite(value):
+            return "NaN" if math.isnan(value) else "+Inf" if value > 0 else "-Inf"
+        if type(value) is int and abs(value) > 2**53 - 1:
+            return str(value)
+        return value
+
+    # MATLAB arrays are indexed column-major. Array views do not imply event alignment.
+    rows = [
+        [index + 1, text_value(values[np.unravel_index(index, values.shape, order="F")])]
+        for index in range(offset, min(offset + limit, total))
+    ]
+    return {
+        "available": True,
+        "source": recording.record(),
+        "store": store,
+        "vector": vector,
+        "array_present": values is not None,
+        "shape": list(values.shape) if values is not None else None,
+        "headers": ["Array index (one-based)", "Raw value"],
+        "rows": rows,
+        "offset": offset,
+        "total": int(total),
+    }
+
+
 def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int = 100) -> dict:
     """Read only the active inspector section, with bounded choice pages."""
     offset, limit = _bounds(offset, limit)
     review = window.review
-    if section == "Trials":
+    if section == "MAT events" or section.startswith("MAT events:"):
+        content = _mat_section(window, section, offset, limit)
+    elif section == "Trials":
         path = window._reviewed_path
         result = window.import_results.get(path)
         session = (
@@ -303,12 +360,18 @@ def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int
         if row.withheld:
             summary += " · Metrics withheld"
         result = row.result
-        if result and result.phase_summary:
-            imported = result.phase_summary.config.phase
+        if result and result.session:
+            imported = result.imported_phase
             pending = window.phase_assignments.get(path)
             if pending != imported:
                 summary += (
                     f" · Imported phase: {imported or 'Unassigned'}. "
                     f"Re-import to apply: {pending or 'Unassigned'}."
                 )
-    return {"summary": summary, "content": content}
+    result = window.import_results.get(path)
+    source_format = (
+        "tdt_mat"
+        if result and result.session and result.session.metadata.get("format") == "tdt_mat"
+        else "medpc"
+    )
+    return {"summary": summary, "content": content, "source_format": source_format}
