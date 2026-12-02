@@ -59,6 +59,7 @@ def test_previous_release_resolver_requires_valid_response(monkeypatch, capsys):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setenv("CANDIDATE_VERSION", "1.2.0")
+    monkeypatch.delenv("BUILD_ONLY", raising=False)
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
     monkeypatch.setattr(module.subprocess, "check_output", lambda *args, **kwargs: "[]")
     module.main()
@@ -68,6 +69,15 @@ def test_previous_release_resolver_requires_valid_response(monkeypatch, capsys):
     module.main()
     assert capsys.readouterr().out.strip() == "v1.1.0"
     monkeypatch.setenv("CANDIDATE_VERSION", "1.1.0")
+    with pytest.raises(ValueError, match="newer"):
+        module.main()
+    monkeypatch.setenv("BUILD_ONLY", "true")
+    module.main()
+    assert capsys.readouterr().out.strip() == ""
+    data[0].append({"draft": False, "prerelease": False, "tag_name": "v1.0.0"})
+    module.main()
+    assert capsys.readouterr().out.strip() == "v1.0.0"
+    monkeypatch.setenv("CANDIDATE_VERSION", "1.0.0")
     with pytest.raises(ValueError, match="newer"):
         module.main()
 

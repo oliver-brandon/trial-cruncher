@@ -51,6 +51,11 @@ workflow, including when the repository is private and the owner has access.
 
 ## Build and release
 
+For a pipeline check after a release, dispatch with **build_only** checked and
+leave the version at the latest published stable. Both platforms build that version
+and test the upgrade from the preceding stable release, or a fresh installation
+if there is no predecessor. A rebuild of a published version cannot be promoted.
+
 1. Set the numeric version in `src/trial_cruncher/version.py` and update the heading
    and notes in `packaging/velopack/release-notes.md`. The Python wheel, desktop,
    installer metadata and stable tag use the same version. Keep the package ID and
