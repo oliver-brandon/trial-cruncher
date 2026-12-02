@@ -207,6 +207,12 @@ jobs:
           & .build-venv/Scripts/python.exe scripts/smoke_packaged_analysis.py "$env:RUNNER_TEMP/trial-stable-upgrade/current/trial-cruncher-cli.exe"
           if ($LASTEXITCODE -ne 0) { throw "Packaged CLI analysis failed" }
 
+      - name: Verify packaged CLI MATLAB inspection
+        shell: pwsh
+        run: |
+          & .build-venv/Scripts/python.exe scripts/smoke_packaged_mat.py "$env:RUNNER_TEMP/trial-stable-upgrade/current/trial-cruncher-cli.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Packaged CLI MATLAB inspection failed" }
+
       - name: Record tested windows candidate provenance
         env:
           VERSION: ${{ needs.validate-source.outputs.version }}
@@ -372,6 +378,9 @@ jobs:
 
       - name: Verify packaged CLI analysis
         run: .build-venv/bin/python scripts/smoke_packaged_analysis.py "$RUNNER_TEMP/trial-stable-upgrade/Applications/Trial Cruncher.app/Contents/Resources/bin/trial-cruncher-cli"
+
+      - name: Verify packaged CLI MATLAB inspection
+        run: .build-venv/bin/python scripts/smoke_packaged_mat.py "$RUNNER_TEMP/trial-stable-upgrade/Applications/Trial Cruncher.app/Contents/Resources/bin/trial-cruncher-cli"
 
       - name: Record tested macOS candidate provenance
         env:

@@ -106,8 +106,8 @@ includes Qt WebEngine and Qt WebChannel. The application loads its bundled HTML,
 and JavaScript on launch and works offline.
 
 The standard installation includes SciPy and supports Med-PC and classic TDT MATLAB
-import, projects, and both export formats. The optional `matlab` extra installs h5py
-for independent scripts. MATLAB v7.3 input is not supported by the current reader.
+import, projects, and both export formats. MATLAB v7.3 input is not supported by the
+current reader.
 
 The top tabs group controls by task. Start in **Import** to add recordings, assign
 phases and metadata, and run **Import recordings**. **File options…** opens the extension
