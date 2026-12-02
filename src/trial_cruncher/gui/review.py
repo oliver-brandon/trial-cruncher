@@ -312,7 +312,10 @@ class ReviewPanel(QWidget):
         raw, session = result.raw, result.session
         mat = result.mat_recording
         if session is not None and mat is not None and session.metadata.get("format") == "tdt_mat":
-            self.summary.setText(f"{result.source_file.name} — Imported MATLAB recording")
+            label = "Imported MATLAB recording"
+            if session.warnings:
+                label += f" with {len(session.warnings)} warning(s)"
+            self.summary.setText(f"{result.source_file.name} — {label}")
             self.show_analysis_metadata(result.source_file, result.analysis_metadata)
             self.summary.setText(
                 self.summary.text() + f" · Analysis: {result.analysis_metadata.inclusion_status}"

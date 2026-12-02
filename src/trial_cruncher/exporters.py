@@ -27,7 +27,12 @@ from trial_cruncher.prl_metrics import (
     METRIC_LABELS,
     METRIC_UNITS,
 )
-from trial_cruncher.processing import ImportResult, reviewed_source_hashes, validate_reviewed_result
+from trial_cruncher.processing import (
+    ImportResult,
+    resolved_mat_source_differs,
+    reviewed_source_hashes,
+    validate_reviewed_result,
+)
 from trial_cruncher.source_tracking import require_current_sources
 from trial_cruncher.tables import (
     SCHEMA_VERSION,
@@ -194,7 +199,13 @@ def export_import_results(
             annotations[session.source_file] = annotation
             summaries[session.source_file] = result.summary
             phases[session.source_file] = result.phase_summary
-        if result and result.mat_recording and result.mat_recording.source_file != path:
+        if (
+            result
+            and result.mat_recording
+            and resolved_mat_source_differs(
+                path, result.mat_recording.source_file, result.mat_recording.source_sha256
+            )
+        ):
             raise ValueError("Selected MAT source differs from the reviewed recording; re-import.")
         raw = result.raw if result else None
         item = {

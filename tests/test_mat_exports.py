@@ -3,6 +3,7 @@
 import csv
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
@@ -105,6 +106,57 @@ def test_mat_and_medpc_export_together(recording, phase_input, tmp_path, export_
     assert mat["subject_id"] == ""
     with (folder / "choices.csv").open(newline="", encoding="utf-8") as stream:
         assert len(list(csv.DictReader(stream))) == 2
+
+
+def test_partial_mat_warnings_export_and_resolved_paths_round_trip(tmp_path, monkeypatch):
+    path = tmp_path / "partial.mat"
+    savemat(
+        path,
+        {
+            "data": {
+                "info": {"blockname": "kept", "date": 3.5},
+                "epocs": {"bad": {"note": [1]}, "good": {"onset": [2.0, 4.0]}},
+            }
+        },
+    )
+    result = import_recording(path)
+    assert result.error is None
+    assert result.session.warnings
+    detailed = export_import_results({path: result}, [path], tmp_path, profile="detailed")
+    manifest = json.loads((detailed / "manifest.json").read_text())
+    assert list(manifest["inputs"][0]["warnings"]) == list(result.session.warnings)
+    assert manifest["inputs"][0]["mat_recording"]["warnings"] == list(result.session.warnings)
+    with (detailed / "sessions.csv").open(newline="", encoding="utf-8") as stream:
+        session_row = next(csv.DictReader(stream))
+    assert json.loads(session_row["warnings_json"]) == list(result.session.warnings)
+    with (detailed / "mat_event_stores.csv").open(newline="", encoding="utf-8") as stream:
+        stores = [row["Event store"] for row in csv.DictReader(stream)]
+    assert stores == ["good"]
+    compact = export_import_results({path: result}, [path], tmp_path, profile="compact")
+    with (compact / "metadata.csv").open(newline="", encoding="utf-8") as stream:
+        metadata = next(csv.DictReader(stream))
+    assert "data.epocs.bad" in metadata["Warnings"]
+    assert "data.info.date" in metadata["Warnings"]
+
+    link = tmp_path / "link.mat"
+    link.symlink_to(path)
+    linked = import_recording(link)
+    assert linked.mat_recording.source_file == path.resolve()
+    linked_folder = export_import_results({link: linked}, [link], tmp_path)
+    linked_manifest = json.loads((linked_folder / "manifest.json").read_text())
+    assert linked_manifest["inputs"][0]["status"] == "exported"
+    assert linked_manifest["inputs"][0]["source_sha256"] == linked.source_sha256
+
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    monkeypatch.chdir(nested)
+    via = Path("..") / path.name
+    aliased = import_recording(via)
+    assert aliased.mat_recording.source_file == path.resolve()
+    aliased_folder = export_import_results({via: aliased}, [via], tmp_path)
+    aliased_manifest = json.loads((aliased_folder / "manifest.json").read_text())
+    assert aliased_manifest["inputs"][0]["status"] == "exported"
+    assert "Selected MAT source differs" not in json.dumps(aliased_manifest)
 
 
 def test_imported_synthetic_mat_exports_event_store(tmp_path):
