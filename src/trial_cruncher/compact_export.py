@@ -7,7 +7,7 @@ import pandas as pd
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.compact_results import DATA_COLUMNS, data_reasons, data_values, trial_values
-from trial_cruncher.processing import ImportResult
+from trial_cruncher.processing import ImportResult, exported_mat_source
 from trial_cruncher.tables import json_text
 
 METADATA_COLUMNS = (
@@ -38,7 +38,11 @@ def compact_data(results: Mapping[Path, ImportResult], paths: Sequence[Path]) ->
     ]
     include_source = any(result.mat_recording is not None for _, result in selected)
     rows = [
-        (*data_values(result), str(path)) if include_source else data_values(result)
+        (
+            (*data_values(result), str(exported_mat_source(path, result)))
+            if include_source
+            else data_values(result)
+        )
         for path, result in selected
     ]
     columns = (*DATA_COLUMNS, "Source file") if include_source else DATA_COLUMNS
@@ -52,15 +56,24 @@ def compact_metadata(
     manifest: dict,
 ) -> pd.DataFrame:
     rows = []
-    data_rows = {
-        str(path): index
-        for index, path in enumerate(
-            (p for p in paths if p in results and results[p].session and not results[p].error), 2
-        )
-    }
+    data_rows = {}
+    next_row = 2
+    for path in paths:
+        result = results.get(path)
+        if result is None or result.session is None or result.error:
+            continue
+        data_rows[str(exported_mat_source(path, result))] = next_row
+        next_row += 1
     for item in manifest["inputs"]:
         path = Path(item["source_file"])
-        result = results.get(path)
+        result = next(
+            (
+                candidate
+                for selected, candidate in results.items()
+                if exported_mat_source(selected, candidate) == path
+            ),
+            results.get(path),
+        )
         annotation = (
             result.analysis_metadata
             if result

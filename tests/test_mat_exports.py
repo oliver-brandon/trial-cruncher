@@ -138,14 +138,28 @@ def test_partial_mat_warnings_export_and_resolved_paths_round_trip(tmp_path, mon
     assert "data.epocs.bad" in metadata["Warnings"]
     assert "data.info.date" in metadata["Warnings"]
 
+    def assert_shared_source(folder, expected: str, *, detailed: bool) -> None:
+        exported = json.loads((folder / "manifest.json").read_text())
+        assert exported["inputs"][0]["source_file"] == expected
+        assert exported["inputs"][0]["mat_recording"]["source_file"] == expected
+        names = ["mat_event_stores.csv"]
+        names += ["sessions.csv", "mat_arrays.csv"] if detailed else ["data.csv", "metadata.csv"]
+        for name in names:
+            key = "source_file" if name in {"sessions.csv", "mat_arrays.csv"} else "Source file"
+            with (folder / name).open(newline="", encoding="utf-8") as stream:
+                rows = list(csv.DictReader(stream))
+            assert rows
+            assert {row[key] for row in rows} == {expected}
+
     link = tmp_path / "link.mat"
     link.symlink_to(path)
     linked = import_recording(link)
+    expected = str(path.resolve())
     assert linked.mat_recording.source_file == path.resolve()
     linked_folder = export_import_results({link: linked}, [link], tmp_path)
-    linked_manifest = json.loads((linked_folder / "manifest.json").read_text())
-    assert linked_manifest["inputs"][0]["status"] == "exported"
-    assert linked_manifest["inputs"][0]["source_sha256"] == linked.source_sha256
+    assert_shared_source(linked_folder, expected, detailed=True)
+    compact_link = export_import_results({link: linked}, [link], tmp_path, profile="compact")
+    assert_shared_source(compact_link, expected, detailed=False)
 
     nested = tmp_path / "nested"
     nested.mkdir()
@@ -154,9 +168,10 @@ def test_partial_mat_warnings_export_and_resolved_paths_round_trip(tmp_path, mon
     aliased = import_recording(via)
     assert aliased.mat_recording.source_file == path.resolve()
     aliased_folder = export_import_results({via: aliased}, [via], tmp_path)
-    aliased_manifest = json.loads((aliased_folder / "manifest.json").read_text())
-    assert aliased_manifest["inputs"][0]["status"] == "exported"
-    assert "Selected MAT source differs" not in json.dumps(aliased_manifest)
+    assert_shared_source(aliased_folder, expected, detailed=True)
+    assert "Selected MAT source differs" not in json.dumps(
+        json.loads((aliased_folder / "manifest.json").read_text())
+    )
 
 
 def test_imported_synthetic_mat_exports_event_store(tmp_path):

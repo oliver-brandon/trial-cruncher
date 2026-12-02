@@ -48,8 +48,12 @@ When present and textual, `data.info.blockname`, `data.info.date`, and
 `data.info.utcStartTime` are recorded as source text. Empty text is recorded as
 missing, without a warning. A non-text value is dropped and the warning names the
 field. The recorded source path is the resolved path, including a symlink target,
-matching Med-PC. Source SHA-256, reader version, time unit, clock origin, store
-inventory, and these warnings are retained for provenance. Other MAT variables and
+matching Med-PC. Export tables use that same resolved path for the recording, so
+the manifest, sessions, MAT event stores, MAT arrays, and compact Data and
+Metadata rows join on one identifier. Source checks still hash the path that was
+selected, which may be a symlink or contain `..`. Source SHA-256, reader version,
+time unit, clock origin, store inventory, and these warnings are retained for
+provenance. Other MAT variables and
 fields, such as photometry streams and snippets, remain in the original source file
 and are outside this event-store view. The input is never modified.
 

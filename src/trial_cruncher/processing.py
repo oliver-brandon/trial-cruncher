@@ -118,6 +118,17 @@ def import_medpc_file(
     )
 
 
+def exported_mat_source(path: Path, result: ImportResult | None) -> Path:
+    """Path written into MAT tables. Freshness checks keep the selected path.
+
+    A symlink or a path containing ``..`` is recorded as its resolved target so
+    sessions, event stores, and raw arrays share one identifier.
+    """
+    if result is not None and result.mat_recording is not None:
+        return result.mat_recording.source_file
+    return path
+
+
 def resolved_mat_source_differs(selected: Path, recorded: Path, digest: str | None) -> bool:
     """Return whether ``selected`` is a different file from the reviewed MAT path.
 

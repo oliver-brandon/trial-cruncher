@@ -29,6 +29,7 @@ from trial_cruncher.prl_metrics import (
 )
 from trial_cruncher.processing import (
     ImportResult,
+    exported_mat_source,
     resolved_mat_source_differs,
     reviewed_source_hashes,
     validate_reviewed_result,
@@ -224,6 +225,7 @@ def export_import_results(
             "analysis_inclusion_status": annotation.inclusion_status,
         }
         if result and result.mat_recording is not None:
+            item["source_file"] = str(exported_mat_source(path, result))
             item["source_sha256"] = result.source_sha256
             item["format"] = "tdt_mat"
             item["mat_recording"] = result.mat_recording.record()
