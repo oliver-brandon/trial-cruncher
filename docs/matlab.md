@@ -22,8 +22,8 @@ metadata: the manifest input `warnings`, `sessions.csv` `warnings_json`, the com
 **Metadata** Warnings column, and the Excel **Quality** `warnings_json` field. The
 same messages are stored on the recording inventory (`warnings` in the inspect JSON
 and in `mat_recording`). The overview quality for a successful MATLAB import stays
-**MAT events**, so the recording remains in that filter while the warning count is
-still shown.
+**MAT events**. Sessions with import warnings also appear under **Warnings** and
+**Needs attention**.
 
 ## Supported file and fields
 
@@ -49,8 +49,10 @@ When present and textual, `data.info.blockname`, `data.info.date`, and
 missing, without a warning. A non-text value is dropped and the warning names the
 field. The recorded source path is the resolved path, including a symlink target,
 matching Med-PC. Export tables use that same resolved path for the recording, so
-the manifest, sessions, MAT event stores, MAT arrays, and compact Data and
-Metadata rows join on one identifier. Source checks still hash the path that was
+the manifest, sessions, event stores, arrays, compact Data and Metadata, and animal
+analysis audit all identify the same recording. If two selected paths resolve to the
+same imported MAT recording, export asks you to select one and review its assignments.
+Source checks still hash the path that was
 selected, which may be a symlink or contain `..`. Source SHA-256, reader version,
 time unit, clock origin, store inventory, and these warnings are retained for
 provenance. Other MAT variables and

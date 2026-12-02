@@ -336,7 +336,10 @@ class OverviewProxy(BatchSortProxy):
             quality = entry.quality
             category = "Not imported" if quality.startswith("Not imported") else quality
             if self.quality == "Needs attention":
-                if category not in ATTENTION_STATES:
+                if category not in ATTENTION_STATES and not entry.warnings:
+                    return False
+            elif self.quality == "Warnings" and category == "MAT events":
+                if not entry.warnings:
                     return False
             elif category != self.quality:
                 return False

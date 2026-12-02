@@ -251,3 +251,27 @@ def test_preview_rejects_stale_metric_definition(batch):
     results[path] = replace(result, summary=replace(result.summary, definition_version="obsolete"))
     with pytest.raises(ValueError, match="re-import"):
         build_analysis(plan(), results, list(results))
+
+
+def test_mat_audit_source_matches_export_and_selected_alias_is_verified(tmp_path):
+    from scipy.io import savemat
+
+    from trial_cruncher.processing import import_recording
+
+    source = tmp_path / "recording.mat"
+    alias = tmp_path / "alias.mat"
+    savemat(source, {"data": {"epocs": {"St1_": {"onset": [1.0]}}}})
+    try:
+        alias.symlink_to(source)
+    except OSError:
+        pytest.skip("Creating symlinks is unavailable")
+    result = import_recording(alias, "Reversal", AnalysisMetadata("A", True))
+    results = {alias: result}
+    folder = export_import_results(results, [alias], tmp_path, analysis_plan=plan())
+    manifest = json.loads((folder / "manifest.json").read_text())
+    with (folder / "analysis_audit.csv").open(newline="", encoding="utf-8") as stream:
+        audit = next(csv.DictReader(stream))
+    assert audit["source_file"] == manifest["inputs"][0]["source_file"] == str(source.resolve())
+    source.write_bytes(b"changed")
+    with pytest.raises(SourcesChangedError):
+        build_analysis(plan(), results, [alias])

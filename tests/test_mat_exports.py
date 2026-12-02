@@ -354,3 +354,23 @@ def test_mat_change_during_export_cleans_up(recording, tmp_path, monkeypatch):
     with pytest.raises(SourcesChangedError):
         export_import_results({path: result}, [path], tmp_path, profile="compact")
     assert not list(tmp_path.glob("*-trial-cruncher-export-*"))
+
+
+def test_mat_alias_assignments_stay_with_selected_recording(recording, tmp_path):
+    path, result = recording
+    directory = tmp_path / "other"
+    directory.mkdir()
+    alias = directory / ".." / path.name
+    alias_result = import_recording(alias, "Acquisition", AnalysisMetadata("Drug", True))
+    results = {alias: alias_result, path: result}
+
+    for profile in ("compact", "detailed"):
+        with pytest.raises(ValueError, match="Two selections identify the same recording"):
+            export_import_results(results, [alias, path], tmp_path, profile=profile)
+    assert not list(tmp_path.glob("*/manifest.json"))
+
+    # An unselected alias in the caller's cache must not supply the annotations.
+    folder = export_import_results(results, [path], tmp_path, profile="compact")
+    with (folder / "metadata.csv").open(newline="", encoding="utf-8") as stream:
+        (row,) = csv.DictReader(stream)
+    assert (row["Phase"], row["Treatment"], row["Data row"]) == ("Reversal", "Vehicle", "2")

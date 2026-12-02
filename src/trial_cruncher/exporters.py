@@ -181,8 +181,16 @@ def export_import_results(
     phases = {}
     annotations = {}
     inputs = []
+    selected_by_source: dict[Path, Path] = {}
     for path in paths:
         result = results.get(path)
+        source = exported_mat_source(path, result)
+        if source in selected_by_source:
+            raise ValueError(
+                f"Two selections identify the same recording: {selected_by_source[source]} "
+                f"and {path}. Select one path and review its assignments before exporting."
+            )
+        selected_by_source[source] = path
         annotation = (
             result.analysis_metadata
             if result
@@ -210,7 +218,7 @@ def export_import_results(
             raise ValueError("Selected MAT source differs from the reviewed recording; re-import.")
         raw = result.raw if result else None
         item = {
-            "source_file": str(path),
+            "source_file": str(source),
             "status": "exported"
             if session is not None
             else "failed"
@@ -225,7 +233,6 @@ def export_import_results(
             "analysis_inclusion_status": annotation.inclusion_status,
         }
         if result and result.mat_recording is not None:
-            item["source_file"] = str(exported_mat_source(path, result))
             item["source_sha256"] = result.source_sha256
             item["format"] = "tdt_mat"
             item["mat_recording"] = result.mat_recording.record()

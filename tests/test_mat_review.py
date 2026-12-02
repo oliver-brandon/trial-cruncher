@@ -117,6 +117,22 @@ def test_best_effort_warnings_surface_in_review_and_overview(app, tmp_path):
         assert row.value(12) == len(result.session.warnings)
         assert "data.epocs.bad" in row.tooltip(12)
         assert "data.epocs.bad" in row.search_text
+        for status in ("MAT events", "Warnings", "Needs attention"):
+            window.overview.quality.setCurrentText(status)
+            assert window.overview.proxy.rowCount() == 1
+        for status in ("Warnings", "Needs attention"):
+            window.phase_overview.status_filter.setCurrentText(status)
+            assert window.phase_overview.proxy.rowCount() == 1
+        clean = tmp_path / "clean.mat"
+        savemat(clean, {"data": {"epocs": {"good": {"onset": [1.0]}}}})
+        clean_result = import_recording(clean)
+        window.overview.set_files((source, clean), {source: result, clean: clean_result})
+        window.overview.quality.setCurrentText("Warnings")
+        assert window.overview.proxy.rowCount() == 1
+        window.overview.quality.setCurrentText("MAT events")
+        assert window.overview.proxy.rowCount() == 2
+        window.phase_overview.status_filter.setCurrentText("Warnings")
+        assert window.phase_overview.proxy.rowCount() == 1
     finally:
         window.close()
 
