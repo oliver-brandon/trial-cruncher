@@ -8,7 +8,7 @@ import shutil
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import version
 from itertools import count
 from pathlib import Path
 from typing import Literal, Protocol
@@ -131,13 +131,7 @@ class CSVExporter:
 
 
 def _dependency_versions() -> dict[str, str]:
-    versions = {name: version(name) for name in ("pandas", "numpy", "openpyxl", "PySide6")}
-    for optional in ("scipy", "h5py"):
-        try:
-            versions[optional] = version(optional)
-        except PackageNotFoundError:
-            continue
-    return versions
+    return {name: version(name) for name in ("pandas", "numpy", "openpyxl", "PySide6", "scipy")}
 
 
 def export_import_results(

@@ -21,7 +21,6 @@ dependencies = [
 
 [project.optional-dependencies]
 build = ["pyinstaller>=6.11,<7", "velopack==1.2.0"]
-matlab = ["h5py>=3.11"]
 test = ["pytest>=8.3", "pytest-timeout>=2.3", "ruff>=0.9"]
 
 [project.scripts]

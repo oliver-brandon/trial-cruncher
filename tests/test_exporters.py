@@ -81,6 +81,7 @@ def test_export_round_trip_provenance_missing_and_raw_fields(write_export, tmp_p
     assert diagnostics["decoded_choice_count"] == 3
     assert diagnostics["invalid_record_count"] == 1
     assert manifest["dependency_versions"]["pandas"]
+    assert manifest["dependency_versions"]["scipy"]
     assert (path.read_bytes(), path.stat().st_mtime_ns) == before
 
 
@@ -335,19 +336,18 @@ def test_export_requires_calculated_summary_before_writing(write_export, tmp_pat
     assert not list(tmp_path.glob("*-trial-cruncher-export-*"))
 
 
-def test_csv_export_without_optional_matlab_packages(write_export, tmp_path, monkeypatch):
-    from importlib.metadata import PackageNotFoundError, version
-
-    def installed_version(name):
-        if name in {"scipy", "h5py"}:
-            raise PackageNotFoundError(name)
-        return version(name)
-
-    monkeypatch.setattr(exporters, "version", installed_version)
+def test_csv_export_records_required_scipy(write_export, tmp_path):
     path = write_export()
     output = export_import_results({path: import_medpc_file(path)}, [path], tmp_path)
     manifest = json.loads((output / "manifest.json").read_text())
-    assert set(manifest["dependency_versions"]) == {"pandas", "numpy", "openpyxl", "PySide6"}
+    assert set(manifest["dependency_versions"]) == {
+        "pandas",
+        "numpy",
+        "openpyxl",
+        "PySide6",
+        "scipy",
+    }
+    assert manifest["dependency_versions"]["scipy"]
 
 
 def test_csv_refuses_dangling_link_without_creating_target(tmp_path):
