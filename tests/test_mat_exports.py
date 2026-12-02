@@ -3,6 +3,7 @@
 import csv
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
@@ -105,6 +106,72 @@ def test_mat_and_medpc_export_together(recording, phase_input, tmp_path, export_
     assert mat["subject_id"] == ""
     with (folder / "choices.csv").open(newline="", encoding="utf-8") as stream:
         assert len(list(csv.DictReader(stream))) == 2
+
+
+def test_partial_mat_warnings_export_and_resolved_paths_round_trip(tmp_path, monkeypatch):
+    path = tmp_path / "partial.mat"
+    savemat(
+        path,
+        {
+            "data": {
+                "info": {"blockname": "kept", "date": 3.5},
+                "epocs": {"bad": {"note": [1]}, "good": {"onset": [2.0, 4.0]}},
+            }
+        },
+    )
+    result = import_recording(path)
+    assert result.error is None
+    assert result.session.warnings
+    detailed = export_import_results({path: result}, [path], tmp_path, profile="detailed")
+    manifest = json.loads((detailed / "manifest.json").read_text())
+    assert list(manifest["inputs"][0]["warnings"]) == list(result.session.warnings)
+    assert manifest["inputs"][0]["mat_recording"]["warnings"] == list(result.session.warnings)
+    with (detailed / "sessions.csv").open(newline="", encoding="utf-8") as stream:
+        session_row = next(csv.DictReader(stream))
+    assert json.loads(session_row["warnings_json"]) == list(result.session.warnings)
+    with (detailed / "mat_event_stores.csv").open(newline="", encoding="utf-8") as stream:
+        stores = [row["Event store"] for row in csv.DictReader(stream)]
+    assert stores == ["good"]
+    compact = export_import_results({path: result}, [path], tmp_path, profile="compact")
+    with (compact / "metadata.csv").open(newline="", encoding="utf-8") as stream:
+        metadata = next(csv.DictReader(stream))
+    assert "data.epocs.bad" in metadata["Warnings"]
+    assert "data.info.date" in metadata["Warnings"]
+
+    def assert_shared_source(folder, expected: str, *, detailed: bool) -> None:
+        exported = json.loads((folder / "manifest.json").read_text())
+        assert exported["inputs"][0]["source_file"] == expected
+        assert exported["inputs"][0]["mat_recording"]["source_file"] == expected
+        names = ["mat_event_stores.csv"]
+        names += ["sessions.csv", "mat_arrays.csv"] if detailed else ["data.csv", "metadata.csv"]
+        for name in names:
+            key = "source_file" if name in {"sessions.csv", "mat_arrays.csv"} else "Source file"
+            with (folder / name).open(newline="", encoding="utf-8") as stream:
+                rows = list(csv.DictReader(stream))
+            assert rows
+            assert {row[key] for row in rows} == {expected}
+
+    link = tmp_path / "link.mat"
+    link.symlink_to(path)
+    linked = import_recording(link)
+    expected = str(path.resolve())
+    assert linked.mat_recording.source_file == path.resolve()
+    linked_folder = export_import_results({link: linked}, [link], tmp_path)
+    assert_shared_source(linked_folder, expected, detailed=True)
+    compact_link = export_import_results({link: linked}, [link], tmp_path, profile="compact")
+    assert_shared_source(compact_link, expected, detailed=False)
+
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    monkeypatch.chdir(nested)
+    via = Path("..") / path.name
+    aliased = import_recording(via)
+    assert aliased.mat_recording.source_file == path.resolve()
+    aliased_folder = export_import_results({via: aliased}, [via], tmp_path)
+    assert_shared_source(aliased_folder, expected, detailed=True)
+    assert "Selected MAT source differs" not in json.dumps(
+        json.loads((aliased_folder / "manifest.json").read_text())
+    )
 
 
 def test_imported_synthetic_mat_exports_event_store(tmp_path):
@@ -287,3 +354,23 @@ def test_mat_change_during_export_cleans_up(recording, tmp_path, monkeypatch):
     with pytest.raises(SourcesChangedError):
         export_import_results({path: result}, [path], tmp_path, profile="compact")
     assert not list(tmp_path.glob("*-trial-cruncher-export-*"))
+
+
+def test_mat_alias_assignments_stay_with_selected_recording(recording, tmp_path):
+    path, result = recording
+    directory = tmp_path / "other"
+    directory.mkdir()
+    alias = directory / ".." / path.name
+    alias_result = import_recording(alias, "Acquisition", AnalysisMetadata("Drug", True))
+    results = {alias: alias_result, path: result}
+
+    for profile in ("compact", "detailed"):
+        with pytest.raises(ValueError, match="Two selections identify the same recording"):
+            export_import_results(results, [alias, path], tmp_path, profile=profile)
+    assert not list(tmp_path.glob("*/manifest.json"))
+
+    # An unselected alias in the caller's cache must not supply the annotations.
+    folder = export_import_results(results, [path], tmp_path, profile="compact")
+    with (folder / "metadata.csv").open(newline="", encoding="utf-8") as stream:
+        (row,) = csv.DictReader(stream)
+    assert (row["Phase"], row["Treatment"], row["Data row"]) == ("Reversal", "Vehicle", "2")

@@ -1,5 +1,6 @@
 """Read TDTbin2mat event stores without interpreting their behavioral meaning."""
 
+import logging
 import os
 import stat
 import tempfile
@@ -16,7 +17,12 @@ from numpy.typing import NDArray
 
 from trial_cruncher.source_tracking import copy_source_snapshot
 
+logger = logging.getLogger(__name__)
+
 READER_VERSION = "1"
+# Classic v5 files are snapshotted and loaded in full. Above this size the import
+# records the temporary-disk and RAM cost instead of attempting a partial read.
+LARGE_MAT_FILE_BYTES = 500 * 1024 * 1024
 
 
 class MatlabReadError(ValueError):
@@ -49,6 +55,7 @@ class MatRecording:
     recording_date: str | None
     utc_start_time: str | None
     epocs: Mapping[str, MatEpoc]
+    warnings: tuple[str, ...] = ()
 
     def record(self) -> dict[str, Any]:
         """Return a JSON-safe source and epoc inventory for provenance."""
@@ -62,6 +69,7 @@ class MatRecording:
             "time_unit": "seconds",
             "time_origin": "TDT recording clock",
             "epocs": {name: epoc.record() for name, epoc in self.epocs.items()},
+            "warnings": list(self.warnings),
         }
 
 
@@ -83,6 +91,24 @@ def _text(value: Any, field: str) -> str | None:
     if isinstance(value, str):
         return value or None
     raise MatlabReadError(f"Expected text in data.info.{field}.")
+
+
+def _text_field(info: Any, field: str, notes: list[str]) -> str | None:
+    """Keep text metadata and drop a non-text value with a warning."""
+    try:
+        return _text(getattr(info, field, None), field)
+    except MatlabReadError as exc:
+        notes.append(f"{exc} Value dropped.")
+        return None
+
+
+def _large_file_warning(nbytes: int) -> str:
+    return (
+        f"Source file is {nbytes} bytes, above {LARGE_MAT_FILE_BYTES} bytes. "
+        "The reader copies the whole file to a temporary snapshot and loads the "
+        "full data struct, including streams, using about twice the file size "
+        "in temporary disk and RAM."
+    )
 
 
 def _vector(entry: Any, field: str, epoc_name: str) -> NDArray[Any] | None:
@@ -130,16 +156,17 @@ def read_mat_recording(path: Path) -> MatRecording:
     """
     try:
         from scipy.io import loadmat, whosmat
-        from scipy.io.matlab import MatReadError
+        from scipy.io.matlab import MatReadError, MatReadWarning
     except ImportError as exc:
         raise MatlabReadError("Reading MATLAB files requires SciPy.") from exc
 
-    source = Path(path).expanduser().absolute()
+    source = Path(path).expanduser().resolve()
     header = _probe(source)
     if _is_v73(header):
         raise MatlabReadError("MATLAB v7.3 files are not supported by this reader.")
     if not header.startswith(b"MATLAB 5.0 MAT-file"):
         raise MatlabReadError("Expected a classic MATLAB v5 MAT-file.")
+    source_size = source.stat().st_size
     with tempfile.TemporaryFile() as snapshot:
         source_hash = copy_source_snapshot(source, snapshot)
         header = snapshot.read(520)
@@ -149,8 +176,11 @@ def read_mat_recording(path: Path) -> MatRecording:
         if not header.startswith(b"MATLAB 5.0 MAT-file"):
             raise MatlabReadError("Expected a classic MATLAB v5 MAT-file.")
         try:
+            # MatReadWarning is the only scipy.io.matlab warning class raised while
+            # reading. A blanket "error" filter is process-global and would turn
+            # unrelated warnings from other threads into import failures.
             with warnings.catch_warnings():
-                warnings.simplefilter("error")
+                warnings.simplefilter("error", MatReadWarning)
                 variables = whosmat(snapshot)
                 if sum(name == "data" for name, _, _ in variables) > 1:
                     raise MatlabReadError("Duplicate top-level data variables are ambiguous.")
@@ -176,6 +206,7 @@ def read_mat_recording(path: Path) -> MatRecording:
     raw_epocs = _struct(getattr(data, "epocs", None))
     if raw_epocs is None or not hasattr(raw_epocs, "_fieldnames"):
         raise MatlabReadError("Expected a data.epocs struct containing TDT event stores.")
+    notes: list[str] = []
     epocs = {}
     for name in raw_epocs._fieldnames:
         entry = _struct(getattr(raw_epocs, name))
@@ -187,17 +218,28 @@ def read_mat_recording(path: Path) -> MatRecording:
             values=_vector(entry, "data", name),
         )
         if epoc.onsets is None and epoc.offsets is None and epoc.values is None:
-            raise MatlabReadError(f"No recognized event data in data.epocs.{name}.")
+            notes.append(f"No recognized event data in data.epocs.{name}; store skipped.")
+            continue
         epocs[name] = epoc
+    if not raw_epocs._fieldnames:
+        notes.append("data.epocs has no event stores.")
     raw_info = getattr(data, "info", None)
     info = _struct(raw_info)
     if raw_info is not None and info is None:
         raise MatlabReadError("Expected a struct in data.info.")
+    block_name = _text_field(info, "blockname", notes)
+    recording_date = _text_field(info, "date", notes)
+    utc_start_time = _text_field(info, "utcStartTime", notes)
+    if source_size > LARGE_MAT_FILE_BYTES:
+        notes.append(_large_file_warning(source_size))
+    for note in notes:
+        logger.warning(note, extra={"path": source, "operation": "read_mat"})
     return MatRecording(
         source_file=source,
         source_sha256=source_hash,
-        block_name=_text(getattr(info, "blockname", None), "blockname"),
-        recording_date=_text(getattr(info, "date", None), "date"),
-        utc_start_time=_text(getattr(info, "utcStartTime", None), "utcStartTime"),
+        block_name=block_name,
+        recording_date=recording_date,
+        utc_start_time=utc_start_time,
         epocs=MappingProxyType(epocs),
+        warnings=tuple(notes),
     )

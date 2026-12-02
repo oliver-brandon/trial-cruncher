@@ -73,6 +73,7 @@ def import_recording(
                 "raw_mat": mat.record(),
                 "phase": phase_metrics.phase_config(phase).phase,
             },
+            warnings=mat.warnings,
         )
     except (OSError, ValueError) as exc:
         logger.warning(str(exc), extra={"path": path, "operation": "import_mat"})
@@ -117,6 +118,36 @@ def import_medpc_file(
     )
 
 
+def exported_mat_source(path: Path, result: ImportResult | None) -> Path:
+    """Path written into MAT tables. Freshness checks keep the selected path.
+
+    A symlink or a path containing ``..`` is recorded as its resolved target so
+    sessions, event stores, and raw arrays share one identifier.
+    """
+    if result is not None and result.mat_recording is not None:
+        return result.mat_recording.source_file
+    return path
+
+
+def resolved_mat_source_differs(selected: Path, recorded: Path, digest: str | None) -> bool:
+    """Return whether ``selected`` is a different file from the reviewed MAT path.
+
+    ``Path.resolve`` matches a symlink or a path containing ``..`` to the stored
+    target. A path that resolves elsewhere and no longer has the reviewed bytes
+    is a changed source, which source verification reports on its own.
+    """
+    if selected.expanduser().resolve() == recorded:
+        return False
+    if digest is None:
+        return True
+    from trial_cruncher.source_tracking import source_sha256
+
+    try:
+        return source_sha256(selected) == digest
+    except OSError:
+        return False
+
+
 def validate_reviewed_result(result: ImportResult) -> None:
     """Require current session and phase interpretations for derived outputs."""
     session = result.session
@@ -129,7 +160,7 @@ def validate_reviewed_result(result: ImportResult) -> None:
             or session.metadata.get("format") != "tdt_mat"
             or session.metadata.get("raw_mat") != mat.record()
             or mat.source_file != session.source_file
-            or result.source_file.expanduser().absolute() != mat.source_file
+            or resolved_mat_source_differs(result.source_file, mat.source_file, mat.source_sha256)
             or result.raw is not None
             or result.summary is not None
             or result.phase_summary is not None

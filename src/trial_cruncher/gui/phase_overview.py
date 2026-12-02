@@ -388,6 +388,11 @@ class PhaseProxy(BatchSortProxy):
             if self.status == "Needs attention":
                 if status in ("Available", "Pending"):
                     return False
+            elif (
+                self.status == "Warnings" and row.source.result and row.source.result.mat_recording
+            ):
+                if not row.source.warnings:
+                    return False
             elif ("Not imported" if status.startswith("Not imported") else status) != self.status:
                 return False
         if self.phase is not None and row.phase_key != self.phase:

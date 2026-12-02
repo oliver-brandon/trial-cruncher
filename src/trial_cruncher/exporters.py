@@ -27,7 +27,13 @@ from trial_cruncher.prl_metrics import (
     METRIC_LABELS,
     METRIC_UNITS,
 )
-from trial_cruncher.processing import ImportResult, reviewed_source_hashes, validate_reviewed_result
+from trial_cruncher.processing import (
+    ImportResult,
+    exported_mat_source,
+    resolved_mat_source_differs,
+    reviewed_source_hashes,
+    validate_reviewed_result,
+)
 from trial_cruncher.source_tracking import require_current_sources
 from trial_cruncher.tables import (
     SCHEMA_VERSION,
@@ -175,8 +181,16 @@ def export_import_results(
     phases = {}
     annotations = {}
     inputs = []
+    selected_by_source: dict[Path, Path] = {}
     for path in paths:
         result = results.get(path)
+        source = exported_mat_source(path, result)
+        if source in selected_by_source:
+            raise ValueError(
+                f"Two selections identify the same recording: {selected_by_source[source]} "
+                f"and {path}. Select one path and review its assignments before exporting."
+            )
+        selected_by_source[source] = path
         annotation = (
             result.analysis_metadata
             if result
@@ -194,11 +208,17 @@ def export_import_results(
             annotations[session.source_file] = annotation
             summaries[session.source_file] = result.summary
             phases[session.source_file] = result.phase_summary
-        if result and result.mat_recording and result.mat_recording.source_file != path:
+        if (
+            result
+            and result.mat_recording
+            and resolved_mat_source_differs(
+                path, result.mat_recording.source_file, result.mat_recording.source_sha256
+            )
+        ):
             raise ValueError("Selected MAT source differs from the reviewed recording; re-import.")
         raw = result.raw if result else None
         item = {
-            "source_file": str(path),
+            "source_file": str(source),
             "status": "exported"
             if session is not None
             else "failed"

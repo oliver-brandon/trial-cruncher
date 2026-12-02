@@ -14,7 +14,12 @@ from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.analysis_plan import VERSION as VERSION
 from trial_cruncher.analysis_plan import AnalysisPlan
 from trial_cruncher.analysis_sort import SHEETS as SHEETS
-from trial_cruncher.processing import ImportResult, reviewed_source_hashes, validate_reviewed_result
+from trial_cruncher.processing import (
+    ImportResult,
+    exported_mat_source,
+    reviewed_source_hashes,
+    validate_reviewed_result,
+)
 from trial_cruncher.source_tracking import require_current_sources
 from trial_cruncher.tables import json_text
 
@@ -117,7 +122,7 @@ def _candidates(plan, results, paths, assignments):
         elif a.condition not in plan.conditions or phase not in plan.phases:
             reason = "Outside selected scope"
         item = {
-            "source_file": str(path),
+            "source_file": str(exported_mat_source(path, r)),
             "source_sha256": digest,
             "subject_id": subject,
             "condition": a.condition,

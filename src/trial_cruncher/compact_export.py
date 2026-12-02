@@ -7,7 +7,7 @@ import pandas as pd
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.compact_results import DATA_COLUMNS, data_reasons, data_values, trial_values
-from trial_cruncher.processing import ImportResult
+from trial_cruncher.processing import ImportResult, exported_mat_source
 from trial_cruncher.tables import json_text
 
 METADATA_COLUMNS = (
@@ -38,7 +38,11 @@ def compact_data(results: Mapping[Path, ImportResult], paths: Sequence[Path]) ->
     ]
     include_source = any(result.mat_recording is not None for _, result in selected)
     rows = [
-        (*data_values(result), str(path)) if include_source else data_values(result)
+        (
+            (*data_values(result), str(exported_mat_source(path, result)))
+            if include_source
+            else data_values(result)
+        )
         for path, result in selected
     ]
     columns = (*DATA_COLUMNS, "Source file") if include_source else DATA_COLUMNS
@@ -52,15 +56,14 @@ def compact_metadata(
     manifest: dict,
 ) -> pd.DataFrame:
     rows = []
-    data_rows = {
-        str(path): index
-        for index, path in enumerate(
-            (p for p in paths if p in results and results[p].session and not results[p].error), 2
-        )
-    }
-    for item in manifest["inputs"]:
-        path = Path(item["source_file"])
+    next_row = 2
+    # Manifest inputs follow the selected paths, including failures and pending imports.
+    for path, item in zip(paths, manifest["inputs"], strict=True):
         result = results.get(path)
+        data_row = None
+        if item["status"] == "exported":
+            data_row = next_row
+            next_row += 1
         annotation = (
             result.analysis_metadata
             if result
@@ -71,8 +74,8 @@ def compact_metadata(
         phase = result.imported_phase if result else None
         rows.append(
             (
-                str(path),
-                data_rows.get(str(path)),
+                item["source_file"],
+                data_row,
                 item["status"],
                 session.subject_id if session else raw["headers"].get("Subject") if raw else None,
                 phase,

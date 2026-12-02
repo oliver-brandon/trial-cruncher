@@ -86,6 +86,57 @@ def test_standalone_mat_review_uses_mat_metadata(app, tmp_path):
         window.close()
 
 
+def test_best_effort_warnings_surface_in_review_and_overview(app, tmp_path):
+    from scipy.io import savemat
+
+    from trial_cruncher.gui.web_data import detail_section
+
+    source = tmp_path / "partial.mat"
+    savemat(
+        source,
+        {
+            "data": {
+                "info": {"date": 3.5, "blockname": "kept"},
+                "epocs": {"bad": {"unknown": [1]}, "good": {"onset": [1.0]}},
+            }
+        },
+    )
+    result = import_recording(source)
+    assert result.error is None
+    window = MainWindow()
+    try:
+        window.import_results[source] = result
+        window.overview.set_files((source,), {source: result})
+        window.review_path(source)
+        section = detail_section(window, "Warnings and checks")
+        assert "1 warning" in section["summary"] or "2 warning" in section["summary"]
+        assert "data.epocs.bad" in section["content"]
+        assert "Expected text in data.info.date" in section["content"]
+        row = window.overview.model.row(0)
+        assert row.quality == "MAT events"
+        assert row.value(12) == len(result.session.warnings)
+        assert "data.epocs.bad" in row.tooltip(12)
+        assert "data.epocs.bad" in row.search_text
+        for status in ("MAT events", "Warnings", "Needs attention"):
+            window.overview.quality.setCurrentText(status)
+            assert window.overview.proxy.rowCount() == 1
+        for status in ("Warnings", "Needs attention"):
+            window.phase_overview.status_filter.setCurrentText(status)
+            assert window.phase_overview.proxy.rowCount() == 1
+        clean = tmp_path / "clean.mat"
+        savemat(clean, {"data": {"epocs": {"good": {"onset": [1.0]}}}})
+        clean_result = import_recording(clean)
+        window.overview.set_files((source, clean), {source: result, clean: clean_result})
+        window.overview.quality.setCurrentText("Warnings")
+        assert window.overview.proxy.rowCount() == 1
+        window.overview.quality.setCurrentText("MAT events")
+        assert window.overview.proxy.rowCount() == 2
+        window.phase_overview.status_filter.setCurrentText("Warnings")
+        assert window.phase_overview.proxy.rowCount() == 1
+    finally:
+        window.close()
+
+
 def test_empty_recording_still_exposes_source_metadata(app, tmp_path):
     source = tmp_path / "empty.mat"
     recording = MatRecording(source, "b" * 64, "empty", None, None, {})
