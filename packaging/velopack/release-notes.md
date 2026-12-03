@@ -13,7 +13,3 @@ CSV export adds `mat_event_stores.csv`. Detailed CSV export also adds `mat_array
 MATLAB v7.3 (HDF5) files are not supported. Trial Cruncher rejects that file with a clear error and continues with the rest of the batch.
 
 A readable file still imports when an event store has no onset, offset, or data, or when recording info is not text. Those gaps are kept as warnings in Review, the overview, and the export metadata. A file larger than 500 MB imports with a warning about the memory it needs.
-
-The source checkout is distributed under the MIT license.
-
-For people building or testing Trial Cruncher: SciPy is a required dependency. Routine CI runs the MATLAB tests, and the packaged Windows and macOS apps smoke-test `--inspect-mat`. A build-only run of **Publish stable desktop updates** can recheck the version already on the stable channel without publishing it. GitHub Actions `checkout`, `setup-python`, `setup-dotnet`, and `upload-artifact` were updated.
