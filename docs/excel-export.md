@@ -11,7 +11,7 @@ for unrewarded. Missing values stay blank. MATLAB PRL sessions contribute trial 
 FR and unselected MATLAB files contribute Data and Metadata rows and no trial rows.
 
 **Metadata** records source hashes, inclusion, warnings, failures, metric
-unavailability reasons, Format, and a column guide. Its Data row refers to the
+unavailability reasons, Format, the MATLAB PRL Pe1 window, and a column guide. Its Data row refers to the
 original exported layout. The companion manifest records configurations and versions.
 Filters and inclusion flags do not limit the export. MATLAB PRL metrics use the same
 columns as Med-PC. Other MATLAB rows stay blank, with the reason in Metadata. See

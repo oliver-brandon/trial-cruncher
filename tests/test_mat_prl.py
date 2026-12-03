@@ -12,7 +12,7 @@ from trial_cruncher.aggregation import AnalysisPlan, build_analysis
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.compact_results import DATA_COLUMNS, data_reasons, data_values
 from trial_cruncher.exporters import export_import_results
-from trial_cruncher.mat_prl import FR_UNSUPPORTED, PE1_MATCH_ATOL_S
+from trial_cruncher.mat_prl import FR_UNSUPPORTED, PE1_MATCH_WINDOW_S, pe1_window_text
 from trial_cruncher.processing import import_medpc_file, import_recording
 from trial_cruncher.projects import load_project, save_project
 
@@ -36,7 +36,7 @@ def _value(result, column):
     return dict(zip(DATA_COLUMNS, data_values(result), strict=True))[column]
 
 
-def test_presses_merge_in_time_and_pe1_uses_exact_coincidence(tmp_path):
+def test_presses_merge_in_time_and_a_late_pe1_still_rewards(tmp_path):
     path = tmp_path / "M17_day2_block.mat"
     _write(path, correct=[1.0, 3.0], incorrect=[2.0], reward=[3.0, 3.0 + 1e-12, 9.0])
     result = import_recording(path, "Reversal", mat_task="prl")
@@ -53,27 +53,45 @@ def test_presses_merge_in_time_and_pe1_uses_exact_coincidence(tmp_path):
     assert _value(result, "Trials/min") == pytest.approx(60)
 
 
-def test_float_tolerance_is_tighter_than_a_microsecond(tmp_path):
-    inside = tmp_path / "A1_inside.mat"
-    outside = tmp_path / "A1_outside.mat"
-    _write(inside, correct=[5.0], incorrect=[], reward=[5.0 + 1e-12])
-    _write(outside, correct=[5.0], incorrect=[], reward=[5.0 + 1e-6])
-    rewarded = import_recording(inside, mat_task="prl").session.events[0]
-    omitted = import_recording(outside, mat_task="prl").session.events[0]
-    assert PE1_MATCH_ATOL_S == 1e-9
-    assert rewarded.attributes["rewarded"] is True
+def test_pe1_a_few_milliseconds_late_is_rewarded(tmp_path):
+    path = tmp_path / "A1_late.mat"
+    _write(path, correct=[5.0], incorrect=[], reward=[5.004])
+    event = import_recording(path, mat_task="prl").session.events[0]
+    assert PE1_MATCH_WINDOW_S == (0.001, 0.1)
+    assert event.attributes["rewarded"] is True
+
+
+def test_pe1_just_outside_the_window_is_an_omission(tmp_path):
+    path = tmp_path / "A1_outside.mat"
+    _write(path, correct=[5.0], incorrect=[], reward=[5.0 + PE1_MATCH_WINDOW_S[1] + 0.001])
+    event = import_recording(path, mat_task="prl").session.events[0]
+    assert event.attributes["rewarded"] is False
+    # The inclusive end of the window is still a reward.
+    edge = tmp_path / "A1_edge.mat"
+    _write(edge, correct=[5.0], incorrect=[], reward=[5.0 + PE1_MATCH_WINDOW_S[1]])
+    assert import_recording(edge, mat_task="prl").session.events[0].attributes["rewarded"] is True
+
+
+def test_pe1_slightly_before_the_press_within_tolerance_is_rewarded(tmp_path):
+    path = tmp_path / "A1_early.mat"
+    _write(path, correct=[5.0], incorrect=[], reward=[5.0 - 0.0005])
+    event = import_recording(path, mat_task="prl").session.events[0]
+    assert event.attributes["rewarded"] is True
+    too_early = tmp_path / "A1_too_early.mat"
+    _write(too_early, correct=[5.0], incorrect=[], reward=[5.0 - PE1_MATCH_WINDOW_S[0] - 0.001])
+    omitted = import_recording(too_early, mat_task="prl").session.events[0]
     assert omitted.attributes["rewarded"] is False
-    assert 1e-12 <= PE1_MATCH_ATOL_S < 1e-6
 
 
-def test_ambiguous_pe1_and_opposite_presses_withhold_metrics(tmp_path):
-    ambiguous = tmp_path / "B2_tie.mat"
-    _write(ambiguous, correct=[5.0, 5.0 + 1e-10], incorrect=[], reward=[5.0])
-    result = import_recording(ambiguous, "Reversal", mat_task="prl")
-    assert result.summary.metrics[0].value is None
-    assert "ambiguous" in data_reasons(result)["Proportion correct"]
-    assert result.session.events == ()
+def test_one_pe1_near_two_presses_matches_the_nearest_later_press(tmp_path):
+    path = tmp_path / "B2_close.mat"
+    # 60 ms after the first press and 10 ms after the second. Both windows contain it.
+    _write(path, correct=[1.0, 1.05], incorrect=[], reward=[1.06])
+    events = import_recording(path, "Reversal", mat_task="prl").session.events
+    assert [event.attributes["rewarded"] for event in events] == [False, True]
 
+
+def test_opposite_presses_at_the_same_time_withhold_metrics(tmp_path):
     crossed = tmp_path / "B2_order.mat"
     _write(crossed, correct=[5.0], incorrect=[5.0], reward=[])
     result = import_recording(crossed, "Reversal", mat_task="prl")
@@ -190,6 +208,7 @@ def test_compact_and_detailed_export_fill_shared_columns(tmp_path):
     assert metadata["Program"] == "PRL"
     assert metadata["Format"] == "MATLAB (TDT)"
     assert metadata["ID"] == "G7"
+    assert metadata["Pe1 window"] == pe1_window_text()
 
     detailed = export_import_results({path: result}, [path], tmp_path, profile="detailed")
     with (detailed / "choices.csv").open(newline="") as stream:

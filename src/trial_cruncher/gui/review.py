@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
-from trial_cruncher.mat_prl import PE1_MATCH_ATOL_S
+from trial_cruncher.mat_prl import PE1_MATCH_WINDOW_S, pe1_window_text
 from trial_cruncher.models import Event
 from trial_cruncher.phase_metrics import METRIC_LABELS as PHASE_LABELS
 from trial_cruncher.phase_metrics import PhaseSummary
@@ -360,8 +360,10 @@ class ReviewPanel(QWidget):
                     f"Incorrect lever store: {display(stores.get('incorrect'))}",
                     f"Reward store: {display(stores.get('reward'))}",
                     (
-                        "A press is rewarded when a Pe1 onset equals its timestamp, "
-                        f"within {PE1_MATCH_ATOL_S:g} seconds for floating-point error."
+                        "A press is rewarded when Pe1 falls in "
+                        f"{pe1_window_text()} "
+                        f"(constant PE1_MATCH_WINDOW_S = {PE1_MATCH_WINDOW_S}). "
+                        "Each Pe1 matches at most one press, the nearest one."
                     ),
                     f"SHA-256: {mat.source_sha256}",
                     f"Reader version: {info['reader_version']}",

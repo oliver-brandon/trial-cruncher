@@ -18,6 +18,7 @@ from trial_cruncher.compact_results import (
     data_values,
     trial_values,
 )
+from trial_cruncher.mat_prl import pe1_window_text
 from trial_cruncher.processing import ImportResult, exported_mat_source
 from trial_cruncher.tables import json_text
 
@@ -37,6 +38,7 @@ METADATA_COLUMNS = (
     "Error",
     "Metric unavailability",
     "Format",
+    "Pe1 window",
 )
 TRIAL_COLUMNS = (SOURCE_FILE, SUBJECT, PHASE, TREATMENT, "Trial", "Choice", "Outcome")
 
@@ -105,6 +107,9 @@ def compact_metadata(
                 if item.get("format") == "tdt_mat"
                 else "Med-PC"
                 if item["status"] == "exported"
+                else None,
+                pe1_window_text()
+                if session and session.metadata.get("mat_task") == "prl"
                 else None,
             )
         )

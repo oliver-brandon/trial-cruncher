@@ -13,8 +13,9 @@ unrewarded. Missing values stay blank.
 
 Metadata includes a row for each selected source with status, source hash, inclusion,
 warnings, errors, metric unavailability reasons, Format (`Med-PC` or `MATLAB (TDT)`),
-and the original row number in Data (including the header). Format is present even
-when the batch has no MATLAB files. The manifest records configuration and software
+the Pe1 window used for a MATLAB PRL session, and the original row number in Data
+(including the header). Format is present even when the batch has no MATLAB files.
+The Pe1 window column is blank except on MATLAB PRL rows. The manifest records configuration and software
 versions. Failed and unimported inputs appear in metadata and the manifest. Filters
 and inclusion flags do not limit the export.
 

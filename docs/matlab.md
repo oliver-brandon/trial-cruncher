@@ -113,18 +113,26 @@ The bare name is used only when the underscored store is absent. If both forms a
 present, that store is ambiguous and PRL metrics are withheld.
 
 Presses from `CL1` and `IL1` are merged in time order. That sequence is the trials.
-There are no missed-response omissions: every trial is a press. A press is rewarded
-when a `Pe1` onset coincides with it. A press with no coincident `Pe1` is an
-unrewarded omission, because reward is probabilistic.
+There are no missed-response omissions: every trial is a press. Reward is
+probabilistic. A press with no matching `Pe1` is an unrewarded omission.
 
-The repository fixtures do not show a systematic delay between a press and `Pe1`.
-Coincidence is an exact timestamp match, plus an absolute tolerance of `1e-9`
-seconds (`PE1_MATCH_ATOL_S`) so floating-point rounding of a seconds-scale value
-still counts as the same instant. That tolerance is not a behavioral window. A
-`Pe1` within the tolerance of more than one press, or two presses of opposite
-correctness within the tolerance of each other, makes the sequence ambiguous and
-withholds the metrics. A `Pe1` that matches no press is kept as a warning and does
-not reward a press.
+On real TDT recordings, `Pe1` is very close to the lever press but not the same
+timestamp, so an exact match would treat real rewards as omissions. The reward
+window is the named constant `PE1_MATCH_WINDOW_S`, `(0.001, 0.1)` seconds:
+`(allowed before the press, allowed after the press)`. A press is rewarded when a
+`Pe1` onset is at most 1 ms before it, through 0.1 s after it, inclusive. The early
+side is only for floating-point jitter. The late side is the confirmed gap.
+
+Each `Pe1` matches at most one press: the nearest press whose window contains it.
+When two presses are equally close, the later press wins, so an earlier press
+cannot consume a reward that belongs to a later press. A `Pe1` outside every window
+is a warning and does not reward a press. Two presses of opposite correctness at
+the same timestamp still withhold the metrics, because the trial order is unknown.
+
+Compact **Metadata** records the window in **Pe1 window** on each MATLAB PRL row
+(`0.001 s before through 0.1 s after the press`). Med-PC, FR, and unselected
+MATLAB rows leave that column blank. The same bounds are stored on the session as
+`pe1_match_window_s` and travel in the detailed `metadata_json`.
 
 Task duration is the latest finite timestamp in `CL1` or `IL1`, not the span from
 the first press and not Med-PC `S`. Subject ID is the selected filename text before

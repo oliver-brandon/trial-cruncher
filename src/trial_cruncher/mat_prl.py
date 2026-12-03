@@ -21,12 +21,13 @@ STORE_ALIASES = {
     "incorrect": ("IL1_", "IL1"),
     "reward": ("Pe1_", "Pe1"),
 }
-# Fixtures and the MATLAB reader tests round-trip onset doubles unchanged, and
-# none of them pair a Pe1 timestamp with a lever press at a systematic offset.
-# Coincidence is therefore exact equality, plus this absolute tolerance so a
-# floating-point rounding of a seconds-scale timestamp still counts as the same
-# instant. It is not a behavioral or hardware coincidence window.
-PE1_MATCH_ATOL_S = 1e-9
+# Real TDT files place Pe1 very near the lever press, but not on the same
+# timestamp. A reward matches a press when it falls in this inclusive window,
+# measured in seconds as (allowed before the press, allowed after the press).
+# The early side covers float jitter only. The late side is the confirmed gap.
+PE1_MATCH_WINDOW_S = (0.001, 0.1)
+# Opposite-lever presses this close cannot be ordered. This is not the reward window.
+PRESS_ORDER_TIE_S = 1e-9
 CHOOSE_TASK = (
     "Choose PRL or FR for this MATLAB file. The file does not record which task "
     "was run, so PRL metrics were not calculated."
@@ -49,7 +50,9 @@ def mat_phase_config(phase: str | None) -> PhaseConfig:
         "2026-12-03",
         (
             "User selected PRL. CL1 and IL1 onsets, merged in time, are the trials. "
-            "A Pe1 onset within 1e-9 seconds marks that press rewarded. "
+            f"A Pe1 onset from {PE1_MATCH_WINDOW_S[0]:g} s before through "
+            f"{PE1_MATCH_WINDOW_S[1]:g} s after a press marks that press rewarded. "
+            "Each Pe1 matches at most one press, the nearest one. "
             "There are no missed-response omissions. "
             "The three-correct criterion is the Med-PC PRL rule."
         ),
@@ -93,8 +96,44 @@ def _finite_onsets(store: str, epoc: MatEpoc) -> tuple[list[tuple[int, float]], 
     return times, None
 
 
-def _within(left: float, right: float) -> bool:
-    return abs(left - right) <= PE1_MATCH_ATOL_S
+def pe1_window_text() -> str:
+    """Auditable description of ``PE1_MATCH_WINDOW_S``."""
+    before, after = PE1_MATCH_WINDOW_S
+    return f"{before:g} s before through {after:g} s after the press"
+
+
+def _in_reward_window(press_s: float, reward_s: float) -> bool:
+    before, after = PE1_MATCH_WINDOW_S
+    return press_s - before <= reward_s <= press_s + after
+
+
+def _assign_rewards(
+    presses: list[tuple[float, bool, int, str]], rewards: list[tuple[int, float]]
+) -> tuple[list[bool], list[str]]:
+    """Match each Pe1 to at most one press: the nearest press in the window.
+
+    An equal distance goes to the later press, so an earlier press cannot take a
+    reward that is as close to a later press.
+    """
+    rewarded = [False] * len(presses)
+    notes: list[str] = []
+    for index, timestamp in rewards:
+        best: tuple[tuple[float, int], int] | None = None
+        for press_index, press in enumerate(presses):
+            if not _in_reward_window(press[0], timestamp):
+                continue
+            # Smaller distance wins. On a tie, the later press (larger index) wins.
+            rank = (abs(timestamp - press[0]), -press_index)
+            if best is None or rank < best[0]:
+                best = (rank, press_index)
+        if best is None:
+            notes.append(
+                f"Pe1 onset {index} is outside the reward window of every lever press "
+                f"({pe1_window_text()})."
+            )
+        else:
+            rewarded[best[1]] = True
+    return rewarded, notes
 
 
 def normalize_mat_session(
@@ -117,7 +156,11 @@ def normalize_mat_session(
         "phase": phase_config(phase).phase,
         "raw_mat": recording.record(),
         "subject_filename": filename,
-        "pe1_match_atol_s": PE1_MATCH_ATOL_S if task == "prl" else None,
+        "pe1_match_window_s": (
+            {"before_s": PE1_MATCH_WINDOW_S[0], "after_s": PE1_MATCH_WINDOW_S[1]}
+            if task == "prl"
+            else None
+        ),
         "mat_prl_blockers": (),
         "mat_lever_stores_present": False,
         "mat_press_count": None,
@@ -157,28 +200,15 @@ def normalize_mat_session(
         presses.sort(key=lambda item: (item[0], 0 if item[1] else 1, item[2]))
         metadata["mat_press_count"] = len(presses)
         for earlier, later in zip(presses, presses[1:], strict=False):
-            if earlier[1] != later[1] and _within(earlier[0], later[0]):
+            if earlier[1] != later[1] and abs(earlier[0] - later[0]) <= PRESS_ORDER_TIE_S:
                 blockers.append(
-                    "Two lever presses of opposite correctness fall within "
-                    f"{PE1_MATCH_ATOL_S:g} seconds, so trial order is ambiguous."
+                    "Two lever presses of opposite correctness have the same timestamp, "
+                    "so trial order is ambiguous."
                 )
                 break
-        rewarded = [False] * len(presses)
         _reward, reward_times = parsed["reward"]
-        for index, timestamp in reward_times:
-            hits = [i for i, press in enumerate(presses) if _within(press[0], timestamp)]
-            if len(hits) > 1:
-                blockers.append(
-                    f"Pe1 onset {index} is within {PE1_MATCH_ATOL_S:g} seconds of "
-                    f"{len(hits)} lever presses, so the rewarded press is ambiguous."
-                )
-            elif len(hits) == 1:
-                rewarded[hits[0]] = True
-            else:
-                warnings.append(
-                    f"Pe1 onset {index} does not coincide with a lever press "
-                    f"(tolerance {PE1_MATCH_ATOL_S:g} seconds)."
-                )
+        rewarded, reward_notes = _assign_rewards(presses, reward_times)
+        warnings.extend(reward_notes)
     else:
         metadata["mat_press_count"] = None
     metadata["mat_prl_blockers"] = tuple(blockers)
