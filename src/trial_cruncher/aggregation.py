@@ -127,6 +127,9 @@ def _candidates(plan, results, paths, assignments):
         elif a.condition not in plan.conditions or phase not in plan.phases:
             reason = "Outside selected scope"
         item = {
+            # Provenance uses the resolved recording. Result lookup keeps the path
+            # the caller selected, which may be a symlink or contain "..".
+            "_lookup": path,
             "source_file": str(exported_mat_source(path, r)),
             "source_sha256": digest,
             "subject_id": subject,
@@ -177,7 +180,7 @@ def _select_metrics(plan, results, cells, groups, hashes):
             continue
         (item,) = items
         item["disposition"] = "selected"
-        for m in _individual_rows(results[Path(item["source_file"])]):
+        for m in _individual_rows(results[item["_lookup"]]):
             row = {
                 **{
                     k: item[k]
@@ -348,6 +351,8 @@ def _compare(plan, audit, groups, observed, blocked):
 
 
 def _tables(audit, individual, pooled, comparison, labels):
+    for item in audit:
+        item.pop("_lookup", None)
     cols = (
         "subject_id",
         "condition",

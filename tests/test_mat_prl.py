@@ -8,6 +8,8 @@ import pytest
 from qt_helpers import wait_until
 from scipy.io import savemat
 
+from trial_cruncher.aggregation import AnalysisPlan, build_analysis
+from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.compact_results import DATA_COLUMNS, data_reasons, data_values
 from trial_cruncher.exporters import export_import_results
 from trial_cruncher.mat_prl import FR_UNSUPPORTED, PE1_MATCH_ATOL_S
@@ -204,6 +206,30 @@ def test_compact_and_detailed_export_fill_shared_columns(tmp_path):
     assert "MAT PRL" in phase["omission_count_basis"]
     manifest = json.loads((detailed / "manifest.json").read_text())
     assert manifest["inputs"][0]["mat_task"] == "prl"
+
+
+def test_included_prl_alias_uses_the_selected_path_for_lookup(tmp_path):
+    source = tmp_path / "M9_day.mat"
+    _write(source, correct=[1.0, 2.0, 3.0], incorrect=[], reward=[1.0, 2.0, 3.0])
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    alias = nested / ".." / "link.mat"
+    try:
+        alias.symlink_to(source)
+    except OSError:
+        pytest.skip("Creating symlinks is unavailable")
+    result = import_recording(
+        alias, "Reversal", AnalysisMetadata("A", included=True), mat_task="prl"
+    )
+    tables = build_analysis(
+        AnalysisPlan("within-subjects", ("A",), ("Reversal",)), {alias: result}, [alias]
+    )
+    (audit,) = tables["analysis_audit.csv"].to_dict("records")
+    assert audit["disposition"] == "selected"
+    assert audit["Source file"] == str(source.resolve())
+    assert "_lookup" not in tables["analysis_audit.csv"].columns
+    assert set(tables["animal_metrics.csv"]["Source file"]) == {str(source.resolve())}
+    assert not tables["animal_metrics.csv"].empty
 
 
 def test_project_saves_the_selected_matlab_task(tmp_path, phase_input):
