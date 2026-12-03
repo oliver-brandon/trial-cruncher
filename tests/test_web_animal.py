@@ -110,7 +110,7 @@ def test_comparison_displays_assigned_conditions_values_and_reasons(app, phase_i
         columns = shown["headers"]
         vehicle = columns.index('["Vehicle_control", "Reversal"]')
         drug = columns.index('["Drug_A", "Reversal"]')
-        subject = columns.index("subject_id")
+        subject = columns.index("ID")
         metric = columns.index("metric")
         groups = columns.index("treatment_group")
         assert shown["display_headers"][groups] == "Assigned conditions"
@@ -147,9 +147,9 @@ def test_comparison_displays_assigned_conditions_values_and_reasons(app, phase_i
         assert row[drug] == "Outside group"
         audit = page(window, "analysis_audit.csv", 0, 10)
         assert audit["headers"][:5] == [
-            "subject_id",
-            "condition",
-            "phase",
+            "ID",
+            "Treatment",
+            "Phase",
             "recording_proportion_correct",
             "disposition",
         ]
@@ -168,7 +168,7 @@ def test_animal_sort_uses_raw_values_before_pagination_and_missing_last(app):
     window._web_analysis_tables = {
         "animal_metrics.csv": pd.DataFrame(
             [
-                {"subject_id": f"{i:03}", "metric": "rate", "value": value, "condition": cond}
+                {"ID": f"{i:03}", "metric": "rate", "value": value, "Treatment": cond}
                 for i, (value, cond) in enumerate(
                     [(None, "A"), (10.000001, "B"), (2.0, "B"), (2.0, "A")] * 30
                 )
@@ -180,7 +180,7 @@ def test_animal_sort_uses_raw_values_before_pagination_and_missing_last(app):
     try:
         rules = [
             {"column": "value", "descending": True},
-            {"column": "condition", "descending": False},
+            {"column": "Treatment", "descending": False},
         ]
         assert json.loads(bridge.animalSort("animal_metrics.csv", json.dumps(rules)))["ok"]
         first = page(window, "animal_metrics.csv", 0, 50)
@@ -191,13 +191,13 @@ def test_animal_sort_uses_raw_values_before_pagination_and_missing_last(app):
         assert all(row[col] == "" for row in last["rows"][-20:])
         assert first["sort_rules"] == second["sort_rules"] == rules
         combined = first["rows"] + second["rows"] + last["rows"]
-        condition = first["headers"].index("condition")
+        condition = first["headers"].index("Treatment")
         # 30 larger numbers sort first. Tied numeric values span both pages,
         # so the secondary treatment ordering exercises the full table.
         assert [(float(r[col]), r[condition]) for r in combined[30:90]] == (
             [(2.0, "A")] * 30 + [(2.0, "B")] * 30
         )
-        subject = first["headers"].index("subject_id")
+        subject = first["headers"].index("ID")
         assert [r[subject] for r in combined[30:60]] == [f"{i:03}" for i in range(3, 120, 4)]
         assert json.loads(bridge.animalSort("animal_metrics.csv", json.dumps(rules * 2))).get(
             "error"

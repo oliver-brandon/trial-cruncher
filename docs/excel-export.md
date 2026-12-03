@@ -2,18 +2,18 @@
 
 ## Concise workbook
 
-The default Excel export creates `results.xlsx` and `manifest.json`. **Data**
-contains one row per successful recording. Click an ID to open its recording block. Each animal has a sheet with recording
-blocks that show phase, treatment, source date, trial ordinal, Choice and Outcome.
-Choice is 1 for correct and 0 for incorrect. Outcome is 1 for rewarded and 0 for
-unrewarded. Missing values stay blank.
+The default Excel export creates `results.xlsx` and `manifest.json`. The workbook
+has three sheets, in this order, for every batch: **Data**, **Trials**, and
+**Metadata**. **Data** contains one row per successful recording and always includes
+Source file. **Trials** contains one row per recorded Med-PC choice, with the subject
+in ID. Choice is 1 for correct and 0 for incorrect. Outcome is 1 for rewarded and 0
+for unrewarded. Missing values stay blank. MATLAB recordings contribute Data and
+Metadata rows and no trial rows.
 
-**Metadata** records source links and hashes, inclusion, warnings, failures, metric
-unavailability reasons and a column guide. Its Data row and choices location refer to the original exported layout. The companion manifest records configurations and versions. Filters and inclusion
-flags do not limit the export.
-
-When a batch includes MATLAB recordings, **MAT event stores** lists source and store
-information, and Data includes a Source file column. Behavioral metrics remain blank
+**Metadata** records source hashes, inclusion, warnings, failures, metric
+unavailability reasons, Format, and a column guide. Its Data row refers to the
+original exported layout. The companion manifest records configurations and versions.
+Filters and inclusion flags do not limit the export. Behavioral metrics remain blank
 for MATLAB rows. See [MATLAB recording support](matlab.md).
 
 Enter a folder name on the Export tab before choosing the parent folder. The default
@@ -22,6 +22,11 @@ form, with `unsaved` for a project that has not been saved. If that name exists,
 the app adds `-2`, `-3`, and so on to create a new folder without overwriting it.
 
 ## Detailed workbook
+
+Workbook layout **8** / table schema **9** is a breaking change from layout 7 / schema 8.
+See the renamed columns in [CSV export](csv-export.md). Phase metrics no longer
+repeat the whole-session rate. MATLAB event stores and raw arrays stay on this
+workbook, not on the default Data / Trials / Metadata workbook.
 
 The following sections describe the detailed export.
 
@@ -51,10 +56,9 @@ errors retain imported results for retry. Cancelling the folder picker writes no
 - **Phase metrics:** one row per successful source, with assigned phase, eight
   metrics, criterion evidence, ratio numerators/denominators, undefined flags,
   per-metric reasons, configuration hashes, and source/unused-slot diagnostics.
-  It also includes `whole_session_medpc_trials_per_minute`, explicitly copied from
-  the whole session, with duration, scope, unit, status/reasons, and original result
-  metadata. Missing phase leaves phase metrics unavailable while the session rate
-  retains its independent status.
+  It does not copy the whole-session rate. `Trials/min` stays on Sessions.
+  Missing phase leaves phase metrics unavailable while the session rate
+  retains its independent status on Sessions and in Quality.
 - **Quality:** one `input` row for every selected path, plus seven `metric` rows and eight
   `phase_metric` rows for each supported Med-PC session and an availability row for MAT recordings. Input rows report `exported`, `failed`, or `not_imported`,
   hash, error, and warnings. Metric rows add the existing value, unit, availability
@@ -65,8 +69,8 @@ errors retain imported results for retry. Cancelling the folder picker writes no
   that exceeds the workbook's per-cell storage budget. It uses the columns `kind`,
   `sheet`, `cell`, `part`, `parts`, and `text`.
 
-The workbook layout is version **7** (`workbook_schema_version`), and the shared
-session/choice/phase table schema is version **8** (`schema_version`). `manifest.json` records runtime
+The workbook layout is version **8** (`workbook_schema_version`), and the shared
+session/choice/phase table schema is version **9** (`schema_version`). `manifest.json` records runtime
 versions, metric definitions/policy, UTC export time, input outcomes, table columns
 and row counts, ordering, and Excel serialization rules. The same manifest is embedded
 in Provenance so the workbook can be interpreted independently of the companion file.
@@ -176,10 +180,10 @@ rate (not a proportion); recorded choices and duration_s provide its inputs. Mis
 or invalid rate values stay blank with reasons. Layout 5 also copies it into Phase metrics, explicitly labeled as whole-session data.
 See [Med-PC trials per minute](medpc-trials-per-minute.md).
 
-In workbook layout 7/table schema 8, the numeric copy in **Phase metrics** is headed `whole_session_medpc_trials_per_minute`. Its width is expanded for
-the explicit label, and it remains a plain numeric choices/min value. Sessions
-continues to contain `prl.medpc_trials_per_minute`; Quality records the session rate
-once, not as a ninth phase metric. See [the copied field contract](csv-export.md).
+In workbook layout 7/table schema 8, the numeric copy in **Phase metrics** was headed `whole_session_medpc_trials_per_minute`.
+Workbook layout 8 / table schema 9 removes that copy. Sessions heads the same value
+`Trials/min`. Quality still records the session rate once, under its metric ID, not
+as a ninth phase metric. See [the session rate contract](csv-export.md).
 
 Workbook layout 7 includes manual analysis metadata to Sessions, Choices, Phase metrics,
 and Quality. Inclusion is a native boolean (false is Excluded) with blank for Not

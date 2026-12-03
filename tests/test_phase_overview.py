@@ -253,7 +253,7 @@ def test_filtered_phase_batch_exports_and_imports_all_sources(
             header, *body = book["Phase metrics"].values
             rows = [dict(zip(header, row, strict=True)) for row in body]
             book.close()
-        assert {row["source_file"] for row in rows} == {str(a), str(b)}
+        assert {row["Source file"] for row in rows} == {str(a), str(b)}
         manifest = json.loads((out / "manifest.json").read_text())
         assert {item["source_file"]: item["status"] for item in manifest["inputs"]} == {
             str(a): "exported",

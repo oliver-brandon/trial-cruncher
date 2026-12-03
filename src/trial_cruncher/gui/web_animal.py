@@ -91,7 +91,7 @@ def _sorted_positions(window, table, frame, rules):
     directions = []
     for column, descending in signature:
         if column == "recording_proportion_correct" and table == "analysis_audit.csv":
-            values = frame["source_file"].map(lambda path: _recording_accuracy(window, path))
+            values = frame["Source file"].map(lambda path: _recording_accuracy(window, path))
             values = values.map(lambda m: m.value if m is not None else None)
         elif column == "treatment_group" and table == "condition_comparison.csv":
             values = frame["cell_evidence_json"].map(_assigned_conditions)
@@ -126,15 +126,15 @@ def page(window: MainWindow, table: str, offset: int, limit: int) -> dict:
     if rules is None:
         rules = [
             {"column": key, "descending": False}
-            for key in ("metric", "phase", "subject_id", "condition")
+            for key in ("metric", "Phase", "ID", "Treatment")
             if key in frame
         ]
     positions = _sorted_positions(window, table, frame, rules)
 
     preferred = {
         "pooled_metrics.csv": [
-            "condition",
-            "phase",
+            "Treatment",
+            "Phase",
             "metric",
             "pooled_value",
             "valid_animal_n",
@@ -143,32 +143,32 @@ def page(window: MainWindow, table: str, offset: int, limit: int) -> dict:
             "unit",
         ],
         "analysis_audit.csv": [
-            "subject_id",
-            "condition",
-            "phase",
+            "ID",
+            "Treatment",
+            "Phase",
             "disposition",
-            "source_file",
-            "inclusion",
-            "inclusion_reason",
+            "Source file",
+            "Inclusion",
+            "Inclusion reason",
             "import_status",
             "import_error",
         ],
         "condition_comparison.csv": [
-            "subject_id",
+            "ID",
             "treatment_group",
             "metric",
             *(key for key in frame.columns if key.startswith("[")),
         ],
         "animal_metrics.csv": [
-            "subject_id",
-            "condition",
-            "phase",
+            "ID",
+            "Treatment",
+            "Phase",
             "metric",
             "value",
             "unit",
             "status",
             "reasons",
-            "source_file",
+            "Source file",
         ],
     }
     front = [name for name in preferred.get(table, ()) if name in frame.columns]
@@ -188,7 +188,7 @@ def page(window: MainWindow, table: str, offset: int, limit: int) -> dict:
         col = columns.index("disposition")
         columns.insert(col, "recording_proportion_correct")
         display_headers.insert(col, "Recording proportion correct")
-        for i, path in enumerate(subset["source_file"]):
+        for i, path in enumerate(subset["Source file"]):
             result = window.import_results.get(Path(path))
             value, reason = "Import required", ""
             if result and result.error:

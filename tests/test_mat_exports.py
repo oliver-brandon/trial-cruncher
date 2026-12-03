@@ -44,26 +44,28 @@ def test_mat_inventory_and_provenance(recording, tmp_path, profile, export_forma
     assert item["source_sha256"] == source_sha256(path)
     assert item["mat_recording"]["block_name"] == "synthetic block"
     if export_format == "csv":
-        with (folder / "mat_event_stores.csv").open(newline="", encoding="utf-8") as stream:
-            row = next(csv.DictReader(stream))
-        assert (row["Event store"], row["Onsets"], row["Offsets"]) == ("CL1_", "2", "2")
         if profile == "compact":
+            assert not (folder / "mat_event_stores.csv").exists()
             with (folder / "trials.csv").open(newline="", encoding="utf-8") as stream:
                 assert list(csv.DictReader(stream)) == []
         else:
+            with (folder / "mat_event_stores.csv").open(newline="", encoding="utf-8") as stream:
+                row = next(csv.DictReader(stream))
+            assert (row["Event store"], row["Onsets"], row["Offsets"]) == ("CL1_", "2", "2")
             with (folder / "mat_arrays.csv").open(newline="", encoding="utf-8") as stream:
                 arrays = list(csv.DictReader(stream))
             onsets = [row["value"] for row in arrays if row["field"] == "onset"]
             assert onsets == ["1.0", "3.0"]
     else:
         workbook = load_workbook(folder / "results.xlsx", read_only=True, data_only=True)
-        rows = workbook["MAT event stores"].iter_rows(values_only=True)
-        header, row = next(rows), next(rows)
-        assert row[header.index("Event store")] == "CL1_"
-        assert row[header.index("Onsets")] == 2
         if profile == "compact":
-            assert manifest["animal_sheets"] == []
+            assert workbook.sheetnames == ["Data", "Trials", "Metadata"]
+            assert "animal_sheets" not in manifest
         else:
+            rows = workbook["MAT event stores"].iter_rows(values_only=True)
+            header, row = next(rows), next(rows)
+            assert row[header.index("Event store")] == "CL1_"
+            assert row[header.index("Onsets")] == 2
             arrays = list(workbook["MAT arrays"].iter_rows(values_only=True))
             fields = arrays[0]
             onsets = [
@@ -101,9 +103,9 @@ def test_mat_and_medpc_export_together(recording, phase_input, tmp_path, export_
     with (folder / "sessions.csv").open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
     assert len(rows) == 2
-    mat = next(row for row in rows if row["source_file"] == str(path))
+    mat = next(row for row in rows if row["Source file"] == str(path))
     assert mat["source_sha256"] == source_sha256(path)
-    assert mat["subject_id"] == ""
+    assert mat["ID"] == ""
     with (folder / "choices.csv").open(newline="", encoding="utf-8") as stream:
         assert len(list(csv.DictReader(stream))) == 2
 
@@ -142,14 +144,16 @@ def test_partial_mat_warnings_export_and_resolved_paths_round_trip(tmp_path, mon
         exported = json.loads((folder / "manifest.json").read_text())
         assert exported["inputs"][0]["source_file"] == expected
         assert exported["inputs"][0]["mat_recording"]["source_file"] == expected
-        names = ["mat_event_stores.csv"]
-        names += ["sessions.csv", "mat_arrays.csv"] if detailed else ["data.csv", "metadata.csv"]
+        names = (
+            ["sessions.csv", "mat_arrays.csv", "mat_event_stores.csv"]
+            if detailed
+            else ["data.csv", "metadata.csv"]
+        )
         for name in names:
-            key = "source_file" if name in {"sessions.csv", "mat_arrays.csv"} else "Source file"
             with (folder / name).open(newline="", encoding="utf-8") as stream:
                 rows = list(csv.DictReader(stream))
             assert rows
-            assert {row[key] for row in rows} == {expected}
+            assert {row["Source file"] for row in rows} == {expected}
 
     link = tmp_path / "link.mat"
     link.symlink_to(path)
@@ -179,10 +183,12 @@ def test_imported_synthetic_mat_exports_event_store(tmp_path):
     savemat(path, {"data": {"epocs": {"St1_": {"onset": [2.0, 4.0]}}}})
     result = import_recording(path, "Reversal")
     assert result.error is None
-    folder = export_import_results({path: result}, [path], tmp_path, profile="compact")
-    with (folder / "mat_event_stores.csv").open(newline="", encoding="utf-8") as stream:
+    detailed = export_import_results({path: result}, [path], tmp_path, profile="detailed")
+    with (detailed / "mat_event_stores.csv").open(newline="", encoding="utf-8") as stream:
         row = next(csv.DictReader(stream))
     assert (row["Event store"], row["Onsets"]) == ("St1_", "2")
+    compact = export_import_results({path: result}, [path], tmp_path, profile="compact")
+    assert not (compact / "mat_event_stores.csv").exists()
 
 
 def test_mixed_compact_workbook_has_only_medpc_choice_sheet(recording, phase_input, tmp_path):
@@ -196,10 +202,12 @@ def test_mixed_compact_workbook_has_only_medpc_choice_sheet(recording, phase_inp
         profile="compact",
     )
     manifest = json.loads((folder / "manifest.json").read_text())
-    assert manifest["animal_sheets"] == ["0007"]
+    assert manifest["sheets"] == ["Data", "Trials", "Metadata"]
+    assert "animal_sheets" not in manifest
     workbook = load_workbook(folder / "results.xlsx", read_only=True, data_only=True)
     assert workbook["Data"].max_row == 3
-    assert workbook["MAT event stores"].max_row == 2
+    assert workbook["Trials"].max_row == 3
+    assert "MAT event stores" not in workbook.sheetnames
     workbook.close()
 
 
@@ -231,8 +239,8 @@ def test_unassigned_mat_compact_data_keeps_source_and_metadata_location(
         assert all(value is None for value in data[1][:-1])
         metadata = list(workbook["Metadata"].values)
         assert metadata[1][metadata[0].index("Data row")] == 2
-        assert metadata[1][metadata[0].index("Choices location")] is None
-        assert manifest["animal_sheets"] == []
+        assert "Choices location" not in metadata[0]
+        assert "animal_sheets" not in manifest
         assert manifest["tables"]["Data"]["columns"][-1] == "Source file"
         workbook.close()
 
@@ -256,8 +264,6 @@ def test_mixed_compact_data_includes_sources_for_all_recordings(recording, phase
         row_number = metadata[metadata_columns.index("Data row")]
         source = metadata[metadata_columns.index("Source file")]
         assert sheet_rows[row_number - 1][column] == source
-        if source == str(path):
-            assert metadata[metadata_columns.index("Choices location")] is None
     workbook.close()
 
 
@@ -278,26 +284,26 @@ def test_relative_mat_path_is_consistent_across_exports(
     assert manifest["inputs"][0]["source_file"] == expected
     assert manifest["inputs"][0]["mat_recording"]["source_file"] == expected
     if export_format == "csv":
-        names = ["mat_event_stores.csv"]
-        names += (
+        names = (
             ["metadata.csv", "data.csv"]
             if profile == "compact"
-            else ["sessions.csv", "mat_arrays.csv"]
+            else ["sessions.csv", "mat_arrays.csv", "mat_event_stores.csv"]
         )
         for name in names:
             with (folder / name).open(newline="", encoding="utf-8") as stream:
                 rows = list(csv.DictReader(stream))
             assert rows
-            key = "source_file" if name in {"sessions.csv", "mat_arrays.csv"} else "Source file"
-            assert all(row[key] == expected for row in rows)
+            assert all(row["Source file"] == expected for row in rows)
     else:
         workbook = load_workbook(folder / "results.xlsx", read_only=True, data_only=True)
-        sheets = ["MAT event stores"]
-        sheets += ["Metadata", "Data"] if profile == "compact" else ["Sessions", "MAT arrays"]
+        sheets = (
+            ["Metadata", "Data"]
+            if profile == "compact"
+            else ["Sessions", "MAT arrays", "MAT event stores"]
+        )
         for name in sheets:
             rows = list(workbook[name].iter_rows(values_only=True))
-            key = "source_file" if name in {"Sessions", "MAT arrays"} else "Source file"
-            assert rows[1][rows[0].index(key)] == expected
+            assert rows[1][rows[0].index("Source file")] == expected
         workbook.close()
 
 

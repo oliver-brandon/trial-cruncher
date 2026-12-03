@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from trial_cruncher import exporters
+from trial_cruncher.compact_results import export_column
 from trial_cruncher.exporters import CSVExporter, export_import_results
 from trial_cruncher.models import Session
 from trial_cruncher.prl_metrics import METRIC_LABELS, calculate_prl_summary
@@ -33,9 +34,9 @@ def test_export_round_trip_provenance_missing_and_raw_fields(write_export, tmp_p
     (row,) = read_csv(destination / "sessions.csv")
     choices = read_csv(destination / "choices.csv")
     manifest = json.loads((destination / "manifest.json").read_text())
-    assert row["subject_id"] == "0007"
+    assert row["ID"] == "0007"
     assert row["session_id"] == row["duration_s"] == ""
-    assert row["source_file"] == str(path)
+    assert row["Source file"] == str(path)
     assert row["source_sha256"] == result.raw["source_sha256"]
     assert row["source_file_header"] == r"C:\Synthetic\example.txt"
     assert row["time_origin"] == "task_start"
@@ -53,11 +54,11 @@ def test_export_round_trip_provenance_missing_and_raw_fields(write_export, tmp_p
     assert [row["source_index"] for row in choices] == ["0", "1", "2", "3"]
     assert choices[0]["timestamp_s"] == "0.0"
     assert choices[0]["outcome_code"] == "1"
-    assert choices[0]["correct"] == "true"
-    assert choices[1]["timestamp_s"] == choices[1]["correct"] == ""
-    assert choices[1]["outcome_code"] == choices[1]["rewarded"] == ""
+    assert choices[0]["Choice"] == "1"
+    assert choices[1]["timestamp_s"] == choices[1]["Choice"] == ""
+    assert choices[1]["outcome_code"] == choices[1]["Outcome"] == ""
     assert choices[1]["raw_value"] == "1.23"
-    assert choices[3]["correct"] == choices[3]["rewarded"] == "false"
+    assert choices[3]["Choice"] == choices[3]["Outcome"] == "0"
     assert all(row["warnings_json"] == choices[0]["warnings_json"] for row in choices)
     assert choices[1]["source_line"] == str(session.events[1].raw_values["line_number"])
     assert manifest["tables"]["choices.csv"]["rows"] == 4
@@ -65,10 +66,10 @@ def test_export_round_trip_provenance_missing_and_raw_fields(write_export, tmp_p
         METRIC_LABELS
     )
     assert manifest["configuration"]["metric_eligibility_policy"] == "strict-withholding-v2"
-    assert manifest["schema_version"] == row["schema_version"] == "8"
+    assert manifest["schema_version"] == row["schema_version"] == "9"
     assert row["metric_definition_version"] == "4"
     assert row["metric_policy"] == "strict-withholding-v2"
-    assert all(row[name] == "" for name in METRIC_LABELS)
+    assert all(row[export_column(name)] == "" for name in METRIC_LABELS)
     exported_metrics = json.loads(row["metric_results_json"])
     assert len(exported_metrics) == 7
     for metric in exported_metrics:
@@ -108,7 +109,7 @@ def test_sparse_choices_and_after_terminator_values_are_not_lost(write_export, t
     destination = export_import_results({path: result}, [path], tmp_path)
     (choice,) = read_csv(destination / "choices.csv")
     assert choice["source_index"] == "2"
-    assert choice["rewarded"] == "false"
+    assert choice["Outcome"] == "0"
     (session,) = read_csv(destination / "sessions.csv")
     raw = json.loads(session["metadata_json"])["raw_medpc"]
     assert raw["arrays"]["C"] == {"2": "1.22", "3": "-987.987", "4": "99.01"}
@@ -219,7 +220,7 @@ def test_bad_metadata_and_unwritable_parent_leave_no_export(write_export, tmp_pa
 def test_generic_missing_session_does_not_invent_provenance(tmp_path):
     session = Session(tmp_path / "unknown.txt")
     table = build_session_table([session])
-    for column in ("subject_id", "session_id", "duration_s", "program", "source_sha256"):
+    for column in ("ID", "session_id", "duration_s", "program", "source_sha256"):
         assert table.iloc[0][column] is None
     assert build_choice_table([session]).empty
     assert build_session_table([]).columns.tolist() == table.columns.tolist()
@@ -303,7 +304,10 @@ def test_metric_csv_zero_missing_and_precision(
     result = import_medpc_file(path)
     destination = export_import_results({path: result}, [path], tmp_path)
     (row,) = read_csv(destination / "sessions.csv")
-    assert [row[name] for name in METRIC_LABELS] == [*expected, str(60 * int(expected[0]) / 10)]
+    assert [row[export_column(name)] for name in METRIC_LABELS] == [
+        *expected,
+        str(60 * int(expected[0]) / 10),
+    ]
     serialized = json.loads(row["metric_results_json"])
     for metric, original in zip(serialized, result.summary.metrics, strict=True):
         assert metric["value"] == original.value
@@ -319,7 +323,7 @@ def test_csv_mismatch_withholds_metrics_but_preserves_choice_rows(write_export, 
     result = import_medpc_file(path)
     destination = export_import_results({path: result}, [path], tmp_path)
     (row,) = read_csv(destination / "sessions.csv")
-    assert all(row[name] == "" for name in METRIC_LABELS)
+    assert all(row[export_column(name)] == "" for name in METRIC_LABELS)
     assert all(
         "Saved count mismatch: A[2]" in metric["reasons"][0]
         for metric in json.loads(row["metric_results_json"])

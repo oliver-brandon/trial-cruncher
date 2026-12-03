@@ -306,7 +306,7 @@ def test_filters_do_not_limit_export_or_import_and_clear_resets_view(
         else:
             with (destination / "sessions.csv").open(newline="") as stream:
                 exported = list(csv.DictReader(stream))
-        assert {row["source_file"] for row in exported} == {str(first), str(second)}
+        assert {row["Source file"] for row in exported} == {str(first), str(second)}
         manifest = json.loads((destination / "manifest.json").read_text())
         assert {entry["source_file"]: entry["status"] for entry in manifest["inputs"]} == {
             str(first): "exported",

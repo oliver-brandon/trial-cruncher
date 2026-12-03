@@ -67,11 +67,11 @@ results **Session rate** layout shows whole-session choices, duration, rate, and
 own availability status. These are session values, not an independently computed
 phase rate, and remain usable when a phase label is unassigned.
 
-CSV/Excel Sessions tables include the new metric alongside duration_s and recorded
-choice count, with versioned unit/status/reasons. The rate is also copied into Phase metrics under
-`whole_session_medpc_trials_per_minute`, with its own duration, scope, unit,
-status/reasons, and complete original metric result. It remains a whole-session
-metric, separate from the eight phase metrics.
+CSV/Excel Sessions tables include the metric as `Trials/min`, alongside duration_s and recorded
+choice count, with versioned unit/status/reasons inside `metric_results_json`.
+Schema 8 also copied it onto Phase metrics as `whole_session_medpc_trials_per_minute`.
+Schema 9 drops that copy. The rate remains a whole-session
+metric, separate from the eight phase metrics, and is read from the session table.
 The manifest records its whole-session formula, duration source, and unit.
 The rate was introduced in table schema 5/workbook layout 4. The explicit whole-session
 copy in Phase metrics advances the export layout to table schema 6/workbook layout 5

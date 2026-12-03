@@ -150,11 +150,11 @@ def test_every_record_and_annotation_is_exported_regardless_of_inclusion(
                 rows = list(csv.DictReader(stream))
         else:
             rows = records(book[sheet])
-        assert {r["source_file"] for r in rows} == {str(included), str(excluded), str(unknown)}
+        assert {r["Source file"] for r in rows} == {str(included), str(excluded), str(unknown)}
         for row in rows:
-            path = next(p for p in paths if str(p) == row["source_file"])
+            path = next(p for p in paths if str(p) == row["Source file"])
             annotation = assignments.get(path, AnalysisMetadata())
-            assert row["analysis_inclusion_status"] == annotation.inclusion_status
+            assert row["Inclusion"] == annotation.inclusion_status
             assert row["analysis_metadata_sha256"] == annotation.sha256
             if path == excluded:
                 assert (
@@ -162,7 +162,7 @@ def test_every_record_and_annotation_is_exported_regardless_of_inclusion(
                     if format == "xlsx"
                     else row["analysis_included"] == "false"
                 )
-                assert row["analysis_inclusion_reason"] == annotation.inclusion_reason
+                assert row["Inclusion reason"] == annotation.inclusion_reason
                 if sheet == "Sessions":
                     assert int(row["prl.choice_count"]) == 10
             if path == unknown:
@@ -171,14 +171,14 @@ def test_every_record_and_annotation_is_exported_regardless_of_inclusion(
                     if format == "xlsx"
                     else row["analysis_included"] == ""
                 )
-                assert row["analysis_condition"] in ("", None)
+                assert row["Treatment"] in ("", None)
             if path == included:
-                assert row["analysis_condition"] == "=1+1"
+                assert row["Treatment"] == "=1+1"
         if format == "xlsx":
             header = list(next(book[sheet].values))
             for i, row in enumerate(rows, 2):
-                cell = book[sheet].cell(i, header.index("analysis_condition") + 1)
-                if row["analysis_condition"]:
+                cell = book[sheet].cell(i, header.index("Treatment") + 1)
+                if row["Treatment"]:
                     assert cell.data_type == "s"
                 if row["analysis_included"] is not None:
                     assert (
@@ -186,7 +186,7 @@ def test_every_record_and_annotation_is_exported_regardless_of_inclusion(
                     )
     if format == "xlsx":
         quality = records(book["Quality"])
-        assert {r["source_file"] for r in quality if r["record_type"] == "input"} == {
+        assert {r["Source file"] for r in quality if r["record_type"] == "input"} == {
             str(p) for p in paths
         }
         book.close()

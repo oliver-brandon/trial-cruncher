@@ -17,8 +17,9 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 from trial_cruncher.aggregation import SHEETS
 from trial_cruncher.analysis_metadata import ANNOTATION_COLUMNS, analysis_metadata_from_dict
+from trial_cruncher.compact_results import SOURCE_FILE
 from trial_cruncher.exclusive_file import open_exclusive
-from trial_cruncher.tables import WHOLE_SESSION_RATE_COLUMN, json_text
+from trial_cruncher.tables import json_text
 
 MAX_ROWS = 1_048_576
 MAX_COLUMNS = 16_384
@@ -29,7 +30,7 @@ INVALID_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]
 PROVENANCE_COLUMNS = ("kind", "sheet", "cell", "part", "parts", "text")
 QUALITY_COLUMNS = (
     "record_type",
-    "source_file",
+    SOURCE_FILE,
     "input_status",
     "source_sha256",
     "error",
@@ -89,7 +90,10 @@ def _write_table(sheet: Worksheet, table: pd.DataFrame, overflow: list[tuple] | 
         raise ValueError(f"{sheet.title} exceeds Excel's worksheet limits; use CSV export.")
     headers = tuple(table.columns)
     float_formats = tuple(
-        "0.0000" if name.endswith("proportion_correct") else "0.###############" for name in headers
+        "0.0000"
+        if name == "Proportion correct" or name.endswith("proportion_correct")
+        else "0.###############"
+        for name in headers
     )
     # Chain the header and body without making another copy of the table.
     for row_number, row in enumerate(
@@ -135,9 +139,7 @@ def _write_table(sheet: Worksheet, table: pd.DataFrame, overflow: list[tuple] | 
     for column, label in enumerate(headers, 1):
         cell = sheet.cell(1, column)
         cell.font, cell.fill, cell.alignment = font, fill, alignment
-        width = 48 if label in ("source_file", "text", "error") or label.endswith("_json") else 24
-        if label == WHOLE_SESSION_RATE_COLUMN:
-            width = 38
+        width = 48 if label in (SOURCE_FILE, "text", "error") or label.endswith("_json") else 24
         sheet.column_dimensions[get_column_letter(column)].width = width
 
 
@@ -170,12 +172,12 @@ def build_workbook(
     by_source = {
         path: (metrics, policy)
         for path, metrics, policy in sessions[
-            ["source_file", "metric_results_json", "metric_policy"]
+            [SOURCE_FILE, "metric_results_json", "metric_policy"]
         ].itertuples(index=False, name=None)
     }
     for item in manifest["inputs"]:
         common = {
-            "source_file": item["source_file"],
+            SOURCE_FILE: item["source_file"],
             "input_status": item["status"],
             "source_sha256": item["source_sha256"],
             "error": item["error"],
@@ -202,7 +204,7 @@ def build_workbook(
     for row in phases[
         [
             *ANNOTATION_COLUMNS,
-            "source_file",
+            SOURCE_FILE,
             "source_sha256",
             "warnings_json",
             "metric_results_json",
@@ -231,7 +233,7 @@ def build_workbook(
         tables["MAT arrays"] = mat_arrays
     tables.update({SHEETS[name]: table for name, table in (derived or {}).items()})
     manifest["format"] = "xlsx"
-    manifest["workbook_schema_version"] = "7"
+    manifest["workbook_schema_version"] = "8"
     manifest["workbook"] = "results.xlsx"
     manifest["sheets"] = [*tables, "Provenance"]
     manifest["tables"] = {

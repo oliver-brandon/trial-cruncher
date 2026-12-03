@@ -6,47 +6,50 @@ from pathlib import Path
 import pandas as pd
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
-from trial_cruncher.compact_results import DATA_COLUMNS, data_reasons, data_values, trial_values
+from trial_cruncher.compact_results import (
+    DATA_EXPORT_COLUMNS,
+    INCLUSION,
+    INCLUSION_REASON,
+    PHASE,
+    SOURCE_FILE,
+    SUBJECT,
+    TREATMENT,
+    data_reasons,
+    data_values,
+    trial_values,
+)
 from trial_cruncher.processing import ImportResult, exported_mat_source
 from trial_cruncher.tables import json_text
 
 METADATA_COLUMNS = (
-    "Source file",
+    SOURCE_FILE,
     "Data row",
     "Status",
-    "Subject ID",
-    "Phase",
-    "Treatment",
-    "Inclusion",
-    "Inclusion reason",
+    SUBJECT,
+    PHASE,
+    TREATMENT,
+    INCLUSION,
+    INCLUSION_REASON,
     "Source date",
     "Program",
     "SHA-256",
     "Warnings",
     "Error",
     "Metric unavailability",
+    "Format",
 )
-TRIAL_COLUMNS = ("Source file", "ID", "Phase", "Treatment", "Trial", "Choice", "Outcome")
+TRIAL_COLUMNS = (SOURCE_FILE, SUBJECT, PHASE, TREATMENT, "Trial", "Choice", "Outcome")
 
 
 def compact_data(results: Mapping[Path, ImportResult], paths: Sequence[Path]) -> pd.DataFrame:
     """Build the same ordered recording rows for CSV and Excel."""
-    selected = [
-        (path, results[path])
-        for path in paths
-        if path in results and results[path].session is not None and not results[path].error
-    ]
-    include_source = any(result.mat_recording is not None for _, result in selected)
-    rows = [
-        (
-            (*data_values(result), str(exported_mat_source(path, result)))
-            if include_source
-            else data_values(result)
-        )
-        for path, result in selected
-    ]
-    columns = (*DATA_COLUMNS, "Source file") if include_source else DATA_COLUMNS
-    return pd.DataFrame(rows, columns=columns, dtype=object)
+    rows = []
+    for path in paths:
+        result = results.get(path)
+        if result is None or result.session is None or result.error:
+            continue
+        rows.append((*data_values(result), str(exported_mat_source(path, result))))
+    return pd.DataFrame(rows, columns=DATA_EXPORT_COLUMNS, dtype=object)
 
 
 def compact_metadata(
@@ -94,19 +97,14 @@ def compact_metadata(
                 "\n".join(f"{metric}: {reason}" for metric, reason in data_reasons(result).items())
                 if result and session
                 else None,
+                "MATLAB (TDT)"
+                if item.get("format") == "tdt_mat"
+                else "Med-PC"
+                if item["status"] == "exported"
+                else None,
             )
         )
-    frame = pd.DataFrame(rows, columns=METADATA_COLUMNS, dtype=object)
-    if any(item.get("format") == "tdt_mat" for item in manifest["inputs"]):
-        frame["Format"] = [
-            "MATLAB (TDT)"
-            if item.get("format") == "tdt_mat"
-            else "Med-PC"
-            if item["status"] == "exported"
-            else None
-            for item in manifest["inputs"]
-        ]
-    return frame
+    return pd.DataFrame(rows, columns=METADATA_COLUMNS, dtype=object)
 
 
 def mat_inventory(inputs: list[dict]) -> pd.DataFrame:
@@ -155,27 +153,27 @@ def mat_inventory(inputs: list[dict]) -> pd.DataFrame:
     )
 
 
+def compact_trials(results: Mapping[Path, ImportResult], paths: Sequence[Path]) -> pd.DataFrame:
+    """One row per recorded Med-PC choice. MATLAB recordings have no decoded trials."""
+    trials = []
+    for path in paths:
+        result = results.get(path)
+        if not result or not result.session or result.error or result.mat_recording is not None:
+            continue
+        values = data_values(result)
+        source = str(exported_mat_source(path, result))
+        trials.extend((source, *values[:3], *trial) for trial in trial_values(result.session))
+    return pd.DataFrame(trials, columns=TRIAL_COLUMNS, dtype=object)
+
+
 def compact_tables(
     results: Mapping[Path, ImportResult],
     paths: Sequence[Path],
     assignments: Mapping[Path, AnalysisMetadata] | None,
     manifest: dict,
 ) -> dict[str, pd.DataFrame]:
-    trials = []
-    for path in paths:
-        result = results.get(path)
-        if not result or not result.session or result.error:
-            continue
-        values = data_values(result)
-        if result.mat_recording is None:
-            trials.extend(
-                (str(path), *values[:3], *trial) for trial in trial_values(result.session)
-            )
-    tables = {
+    return {
         "data.csv": compact_data(results, paths),
-        "trials.csv": pd.DataFrame(trials, columns=TRIAL_COLUMNS, dtype=object),
+        "trials.csv": compact_trials(results, paths),
         "metadata.csv": compact_metadata(results, paths, assignments, manifest),
     }
-    if any("mat_recording" in item for item in manifest["inputs"]):
-        tables["mat_event_stores.csv"] = mat_inventory(manifest["inputs"])
-    return tables

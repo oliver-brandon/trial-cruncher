@@ -96,16 +96,15 @@ exit code. It does not calculate behavioral metrics or print the array values.
 
 ## Exports and projects
 
-The normal CSV export adds `mat_event_stores.csv` when the batch contains MATLAB
-recordings. The normal Excel export adds a **MAT event stores** sheet. This inventory
-lists the source and fingerprint, available recording metadata, store names, array
-counts, data shape, and time information. The Data table includes a Source file
-column in batches containing MAT so every row can be traced to its recording.
-Unavailable behavioral values remain blank and their reasons appear in Metadata.
+The default Data table always includes a Source file column, including Med-PC-only
+batches, so every row can be traced to its recording. Unavailable behavioral values
+remain blank and their reasons appear in Metadata. The default export does not add
+a MATLAB inventory.
 
-The **Detailed exports** options include the same store inventory as
-`mat_event_stores.csv` or **MAT event stores**, plus the raw array values as
-`mat_arrays.csv` or **MAT arrays**. Each row identifies the source, store, field,
+**Detailed exports** add the store inventory as `mat_event_stores.csv` or **MAT event
+stores**, plus the raw array values as `mat_arrays.csv` or **MAT arrays**. This
+inventory lists the source and fingerprint, available recording metadata, store names,
+array counts, data shape, and time information. Each array row identifies the source, store, field,
 one-based linear index, value, and unit. Each field is enumerated separately in
 MATLAB column-major order. Onset and offset values use seconds, while the data
 field's unit remains unspecified. Nonfinite values are literal text `NaN`, `+Inf`,

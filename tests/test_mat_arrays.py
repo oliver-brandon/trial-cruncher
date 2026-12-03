@@ -25,7 +25,7 @@ def test_raw_arrays_are_independent_and_use_matlab_indexing(tmp_path):
     )
     table = mat_array_table([recording], max_rows=11)
     assert tuple(table.columns) == MAT_ARRAY_COLUMNS
-    assert table["source_file"].unique().tolist() == [str(recording.source_file)]
+    assert table["Source file"].unique().tolist() == [str(recording.source_file)]
     assert table["field"].tolist() == ["onset"] * 3 + ["offset"] * 3 + ["data"] * 4
     assert table["linear_index"].tolist() == [1, 2, 3, 1, 2, 3, 1, 2, 3, 4]
     assert table["value"].tolist() == [0, 0, 4, "+Inf", "-Inf", "NaN", 2**60, 2**60 + 1, 3, 4]

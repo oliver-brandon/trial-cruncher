@@ -178,13 +178,13 @@ def test_phase_exports_literal_labels_evidence_and_versions(phase_input, tmp_pat
         row = dict(zip(header, values, strict=True))
         hdr, *body = book["Choices"].values
         choices = [dict(zip(hdr, r, strict=True)) for r in body]
-        assert book["Phase metrics"].cell(2, list(header).index("phase") + 1).data_type == "s"
+        assert book["Phase metrics"].cell(2, list(header).index("Phase") + 1).data_type == "s"
         assert all(c.data_type not in ("f", "e") for sh in book for r in sh for c in r)
         book.close()
-    assert row["phase"] == "=Reversal 2"
-    assert int(row["criterion_choice_ordinal"]) == 7
+    assert row["Phase"] == "=Reversal 2"
+    assert int(row["Trials to criterion"]) == 7
     assert int(row["criterion_source_index"]) == 6
-    assert float(row["prl.phase.adjusted_regressive_error_proportion"]) == pytest.approx(2 / 3)
+    assert float(row["Adjusted regressive proportion"]) == pytest.approx(2 / 3)
     for name, e in zip(STRATEGIES, result.phase_summary.strategies, strict=True):
         assert int(row[f"{name}_numerator"]) == e.numerator
         assert int(row[f"{name}_denominator"]) == e.denominator
@@ -199,7 +199,7 @@ def test_phase_exports_literal_labels_evidence_and_versions(phase_input, tmp_pat
     assert int(row["omission_count"]) == 0
     assert row["omission_count_basis"] == "owner-confirmed no-omission protocol"
     manifest = json.loads((out / "manifest.json").read_text())
-    assert manifest["schema_version"] == "8"
+    assert manifest["schema_version"] == "9"
     assert manifest["configuration"]["phase_definition_version"] == "2"
     assert manifest["configuration"]["phase_configurations"][0]["configuration"] == asdict(
         result.phase_summary.config

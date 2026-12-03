@@ -205,12 +205,14 @@ class MainWindow(QMainWindow):
         self.excel_button = QPushButton("Export Excel…")
         self._export_label = "CSV"
         self.export_button.setToolTip(
-            "Export all successfully imported sessions and choices to a new folder; "
-            "filters do not limit export; failed and unimported files are listed in the manifest"
+            "Detailed CSV: wide session, choice, and phase tables, plus MATLAB stores "
+            "and arrays when present. The default Save CSV tables export is Data, Trials, "
+            "and Metadata."
         )
         self.excel_button.setToolTip(
-            "Export Sessions, Choices, Phase metrics, Quality, and Provenance "
-            "in a new folder; filters do not limit export"
+            "Detailed Excel: Sessions, Choices, Phase metrics, Quality, and Provenance, "
+            "plus MATLAB stores and arrays when present. The default workbook is Data, "
+            "Trials, and Metadata."
         )
         for button in (
             self.add_files_button,

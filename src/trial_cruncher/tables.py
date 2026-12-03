@@ -11,20 +11,27 @@ import pandas as pd
 
 from trial_cruncher import __version__
 from trial_cruncher.analysis_metadata import ANNOTATION_COLUMNS, AnalysisMetadata
+from trial_cruncher.compact_results import (
+    PHASE,
+    SOURCE_FILE,
+    SUBJECT,
+    TRIALS_TO_CRITERION,
+    encoded_flag,
+    export_column,
+)
 from trial_cruncher.models import MetricResult, Session
 from trial_cruncher.phase_metrics import METRIC_LABELS as PHASE_METRIC_LABELS
 from trial_cruncher.phase_metrics import STRATEGIES, PhaseSummary
-from trial_cruncher.prl_metrics import MEDPC_RATE, METRIC_LABELS, PRLSessionSummary
+from trial_cruncher.prl_metrics import METRIC_LABELS, PRLSessionSummary
 
-SCHEMA_VERSION = "8"
-WHOLE_SESSION_RATE_COLUMN = "whole_session_medpc_trials_per_minute"
+SCHEMA_VERSION = "9"
 PROVENANCE_COLUMNS = (
     "schema_version",
     "application_version",
-    "source_file",
+    SOURCE_FILE,
     "source_sha256",
     "source_file_header",
-    "subject_id",
+    SUBJECT,
     "session_id",
     "program",
     "reader_version",
@@ -42,7 +49,7 @@ SESSION_COLUMNS = (
         "summary_checks_json",
         "metadata_json",
     )
-    + tuple(METRIC_LABELS)
+    + tuple(export_column(name) for name in METRIC_LABELS)
     + (
         "metric_definition_set",
         "metric_definition_version",
@@ -59,18 +66,18 @@ CHOICE_COLUMNS = PROVENANCE_COLUMNS + (
     "raw_value",
     "timestamp_s",
     "outcome_code",
-    "correct",
-    "rewarded",
+    "Choice",
+    "Outcome",
     "raw_values_json",
     "attributes_json",
-    "phase",
+    PHASE,
     "phase_error_classification",
     "phase_criterion_completed_here",
 )
 PHASE_COLUMNS = (
     PROVENANCE_COLUMNS
     + (
-        "phase",
+        PHASE,
         "phase_status",
         "phase_definition_set",
         "phase_definition_version",
@@ -84,23 +91,14 @@ PHASE_COLUMNS = (
         "incorrect_choice_count",
         "session_total_choices",
         "criterion_reached",
-        "criterion_choice_ordinal",
+        TRIALS_TO_CRITERION,
         "criterion_source_index",
         "postcriterion_choice_count",
         "eligible_pair_count",
         "adjusted_regressive_numerator",
         "adjusted_regressive_denominator",
     )
-    + tuple(PHASE_METRIC_LABELS)
-    + (
-        WHOLE_SESSION_RATE_COLUMN,
-        "whole_session_duration_s",
-        "whole_session_rate_scope",
-        "whole_session_rate_unit",
-        "whole_session_rate_status",
-        "whole_session_rate_reasons_json",
-        "whole_session_rate_result_json",
-    )
+    + tuple(export_column(name) for name in PHASE_METRIC_LABELS)
     + tuple(
         f"{name}_{suffix}"
         for name in STRATEGIES
@@ -145,10 +143,10 @@ def _provenance(session: Session, annotation: AnalysisMetadata | None = None) ->
     return {
         "schema_version": SCHEMA_VERSION,
         "application_version": __version__,
-        "source_file": str(session.source_file),
+        SOURCE_FILE: str(session.source_file),
         "source_sha256": raw.get("source_sha256"),
         "source_file_header": raw.get("headers", {}).get("File"),
-        "subject_id": session.subject_id,
+        SUBJECT: session.subject_id,
         "session_id": session.session_id,
         "program": metadata.get("program"),
         "reader_version": raw.get("reader_version"),
@@ -168,9 +166,11 @@ def build_session_table(
     rows = []
     for session in sessions:
         summary = summaries.get(session.source_file) if summaries is not None else None
-        metric_values = {name: None for name in METRIC_LABELS}
+        metric_values = {export_column(name): None for name in METRIC_LABELS}
         if summary:
-            metric_values.update({metric.name: metric.value for metric in summary.metrics})
+            metric_values.update(
+                {export_column(metric.name): metric.value for metric in summary.metrics}
+            )
         rows.append(
             {
                 **_provenance(session, (annotations or {}).get(session.source_file)),
@@ -229,8 +229,8 @@ def build_choice_table(
                     raw.get("value"),
                     event.timestamp_s,
                     attrs.get("outcome_code"),
-                    attrs.get("correct"),
-                    attrs.get("rewarded"),
+                    encoded_flag(attrs.get("correct")),
+                    encoded_flag(attrs.get("rewarded")),
                     json_text(raw),
                     json_text(attrs),
                     label,
@@ -252,15 +252,14 @@ def build_phase_table(
         if session.metadata.get("format") == "tdt_mat":
             continue
         phase = phases[session.source_file]
-        rate = next(
-            (m for m in summaries[session.source_file].metrics if m.name == MEDPC_RATE), None
-        )
-        if rate is None:
-            raise ValueError("Med-PC session rate is missing; re-import before exporting.")
         diagnostic = phase.diagnostics
+        evidence = {
+            key: value for key, value in asdict(diagnostic).items() if key != "adjusted_regressive"
+        }
+        evidence[TRIALS_TO_CRITERION] = evidence.pop("criterion_choice_ordinal")
         row = {
             **_provenance(session, (annotations or {}).get(session.source_file)),
-            "phase": phase.config.phase,
+            PHASE: phase.config.phase,
             "phase_status": phase.status,
             "phase_definition_set": phase.definition_set,
             "phase_definition_version": phase.definition_version,
@@ -269,22 +268,11 @@ def build_phase_table(
             "configuration_json": json_text(asdict(phase.config)),
             "omission_count": 0,
             "omission_count_basis": "owner-confirmed no-omission protocol",
-            **{
-                key: value
-                for key, value in asdict(diagnostic).items()
-                if key != "adjusted_regressive"
-            },
+            **evidence,
             "session_total_choices": summaries[session.source_file].metrics[0].value,
             "adjusted_regressive_numerator": diagnostic.adjusted_regressive.numerator,
             "adjusted_regressive_denominator": diagnostic.adjusted_regressive.denominator,
-            **{metric.name: metric.value for metric in phase.metrics},
-            WHOLE_SESSION_RATE_COLUMN: rate.value,
-            "whole_session_duration_s": session.duration_s,
-            "whole_session_rate_scope": "whole session",
-            "whole_session_rate_unit": rate.unit,
-            "whole_session_rate_status": rate.status,
-            "whole_session_rate_reasons_json": json_text(rate.reasons),
-            "whole_session_rate_result_json": json_text(_metric_record(rate)),
+            **{export_column(metric.name): metric.value for metric in phase.metrics},
             "metric_results_json": json_text([_metric_record(m) for m in phase.metrics]),
             "metric_reason_codes_json": json_text(
                 dict(zip(PHASE_METRIC_LABELS, phase.reason_codes, strict=True))

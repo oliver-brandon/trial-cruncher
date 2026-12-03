@@ -47,7 +47,7 @@ normalization failed, their original headers and source remain available.
 Imports run in the background with per-file progress. Cancel stops before the next
 file, retaining completed results. Re-importing replaces prior results, including
 when a file has changed or become unreadable. Source review is read-only.
-**Export CSV…** saves the reviewed sessions and choices to a fresh folder, preserving
+**Save CSV tables…** saves the reviewed recordings to a fresh folder. **Detailed CSV…** keeps the wide session and choice tables, preserving
 raw metadata, warnings, and missing values; see [CSV export](csv-export.md).
 Closing waits for the active file and cancels remaining imports; during export it
 waits for the export to finish.

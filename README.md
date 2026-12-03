@@ -11,7 +11,7 @@ not need to have trials.
 
 1. In **Import**, add the files or folder, assign phases and treatments, and choose **Import recordings**.
 2. In **Review → Sessions**, read one row per recording. Hover over a column for its meaning or an unavailable metric for its reason. Select a row and choose **Inspect recording** to review the source details. MAT recordings show their event stores and arrays.
-3. In **Export**, edit **Folder name** if desired, then choose **Save Excel workbook…**. Start with **Data**, use **Metadata** to look up a recording or a blank result, and open **MAT event stores** for an inventory of any MATLAB recordings.
+3. In **Export**, edit **Folder name** if desired, then choose **Save Excel workbook…**. Start with **Data**, use **Trials** for each choice, and use **Metadata** to look up a recording or a blank result. Raw MATLAB event stores and arrays are under **Detailed exports**.
 
 ## Current functionality
 
@@ -201,12 +201,15 @@ to criterion, and trials per minute. Proportion correct is a fraction from 0 to 
 Trials to criterion is the ordinal of the choice completing three consecutive correct
 choices. Trials/min is the whole-session Med-PC rate using recorded choices and S.
 
-The concise CSV export contains `data.csv`, `trials.csv`, `metadata.csv`, and
-`manifest.json`. The Excel export contains `results.xlsx` and `manifest.json`.
-When the batch includes MAT recordings, the concise export adds a MAT event-store
-inventory. Detailed exports also include the raw event arrays.
-Open **Detailed exports** when you need the full versioned tables and animal
-analysis tables.
+The default CSV export contains `data.csv`, `trials.csv`, `metadata.csv`, and
+`manifest.json`. The Excel export contains `results.xlsx` (sheets **Data**, **Trials**,
+and **Metadata**) and `manifest.json`. Those columns stay the same whether the batch
+is Med-PC, MATLAB, or both, and every Data row has a Source file. MATLAB event stores
+and raw arrays are not in this export.
+Open **Detailed exports** when you need the wide session, choice, and phase tables,
+the MATLAB inventory and arrays, or the animal analysis tables. Where those tables
+repeat a Data or Trials fact, they use the same column name and the same 1/0 Choice
+and Outcome encoding.
 
 An empty metric means it could not be calculated. A numeric zero is a result.
 Metadata records warnings and reasons for unavailable metrics, plus source identifiers
@@ -217,8 +220,8 @@ Discovery never writes to inputs. It does not check content validity or readabil
 beyond filesystem metadata. Full resolved paths are displayed and may appear in logs;
 review logs before sharing them outside the laboratory.
 
-The Excel workbook groups each animal's recorded choices on its own sheet, with
-one block per recording. Choice is 1 for a correct choice and 0 for an incorrect
+The Excel workbook keeps every recording's choices on one **Trials** sheet, with
+the subject in the ID column. Choice is 1 for a correct choice and 0 for an incorrect
 choice. Outcome is 1 for rewarded and 0 for unrewarded. An unknown choice or outcome
 stays blank. A Metadata sheet carries the source and calculation details. See
 [Excel export and safeguards](docs/excel-export.md).

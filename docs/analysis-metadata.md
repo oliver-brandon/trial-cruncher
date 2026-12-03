@@ -71,15 +71,15 @@ retained. The application reports the upgrade and marks it unsaved; loading alon
 does not rewrite the original project. Save explicitly writes format 4. Formats 2 and 3 preserve treatment and inclusion while migrating older annotations. See [project migration](projects.md) for how a saved analysis plan is restored. There is no
 attempt to reconstruct past inclusion decisions or infer annotations from raw data.
 
-Detailed export table schema **8** and workbook layout **7** write these shared columns to
-Sessions, Choices, Phase metrics, and Excel Quality:
+Detailed export table schema **9** and workbook layout **8** write these shared columns to
+Sessions, Choices, Phase metrics, and Excel Quality. Schema 8 used the names in parentheses:
 
 | Column | Serialized meaning |
 |---|---|
-| `analysis_condition` | Manual condition/treatment label, or missing |
+| `Treatment` (`analysis_condition`) | Manual condition/treatment label, or missing |
 | `analysis_included` | true / false / missing (Not reviewed) |
-| `analysis_inclusion_status` | Included / Excluded / Not reviewed, explicitly readable |
-| `analysis_inclusion_reason` | Manual reason, or missing |
+| `Inclusion` (`analysis_inclusion_status`) | Included / Excluded / Not reviewed, explicitly readable |
+| `Inclusion reason` (`analysis_inclusion_reason`) | Manual reason, or missing |
 | `analysis_metadata_version` | `2` |
 | `analysis_metadata_source` | manual if any annotation is assigned, otherwise unassigned |
 | `analysis_metadata_sha256` | SHA-256 of the canonical sorted-key JSON annotation object |

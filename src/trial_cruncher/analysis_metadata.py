@@ -7,11 +7,13 @@ from functools import cached_property
 from typing import Any
 
 METADATA_VERSION = "2"
+# Treatment, Inclusion, and Inclusion reason match the compact export.
+# analysis_included stays a boolean; compact publishes only the readable status.
 ANNOTATION_COLUMNS = (
-    "analysis_condition",
+    "Treatment",
     "analysis_included",
-    "analysis_inclusion_status",
-    "analysis_inclusion_reason",
+    "Inclusion",
+    "Inclusion reason",
     "analysis_metadata_version",
     "analysis_metadata_source",
     "analysis_metadata_sha256",

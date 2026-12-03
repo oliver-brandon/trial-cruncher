@@ -120,19 +120,19 @@ def test_saved_project_review_and_analysis_parity(app, phase_input, tmp_path, mo
             wait_until(app, ready)
             return json.loads(js(script))["rows"]
 
-        audit = shown_table("Analysis audit", "subject id", "Recording proportion correct")
-        assert {Path(row["source file"]): row["condition"] for row in audit} == {
+        audit = shown_table("Analysis audit", "ID", "Recording proportion correct")
+        assert {Path(row["Source file"]): row["Treatment"] for row in audit} == {
             path: value.condition for path, value in metadata.items()
         }
-        repeats = {Path(r["source file"]): r for r in audit if r["subject id"] == "0008"}
+        repeats = {Path(r["Source file"]): r for r in audit if r["ID"] == "0008"}
         assert {r["disposition"] for r in repeats.values()} == {
             "Multiple Included recordings for this cell"
         }
         assert float(repeats[duplicate1]["Recording proportion correct"]) == 0.5
         assert float(repeats[duplicate2]["Recording proportion correct"]) == pytest.approx(2 / 3)
 
-        compared = shown_table("Condition comparison", "subject id", "Assigned conditions")
-        acc = {r["subject id"]: r for r in compared if r["metric"] == "Session proportion correct"}
+        compared = shown_table("Condition comparison", "ID", "Assigned conditions")
+        acc = {r["ID"]: r for r in compared if r["metric"] == "Session proportion correct"}
         assert acc["0007"]["Assigned conditions"] == "Control, Drug"
         assert float(acc["0007"]['["Control", "Reversal"]']) == 0.75
         assert float(acc["0007"]['["Drug", "Reversal"]']) == 0.25
@@ -147,13 +147,13 @@ def test_saved_project_review_and_analysis_parity(app, phase_input, tmp_path, mo
         wait_until(app, lambda: not shell.controller._is_working(), timeout=20)
         folder = next(tmp_path.glob("*/manifest.json")).parent
         with (folder / "sessions.csv").open(newline="", encoding="utf-8") as stream:
-            sessions = {Path(row["source_file"]): row for row in csv.DictReader(stream)}
+            sessions = {Path(row["Source file"]): row for row in csv.DictReader(stream)}
         for path, condition, value in ((a, "Control", 0.75), (b, "Drug", 0.25)):
-            assert sessions[path]["analysis_condition"] == condition
-            assert float(sessions[path]["prl.proportion_correct"]) == pytest.approx(value)
+            assert sessions[path]["Treatment"] == condition
+            assert float(sessions[path]["Proportion correct"]) == pytest.approx(value)
         with (folder / "animal_metrics.csv").open(newline="", encoding="utf-8") as stream:
             animal_values = {
-                row["condition"]: float(row["value"])
+                row["Treatment"]: float(row["value"])
                 for row in csv.DictReader(stream)
                 if row["metric"] == "prl.proportion_correct"
             }

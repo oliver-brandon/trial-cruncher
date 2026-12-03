@@ -44,7 +44,7 @@ def pool(t, metric, condition="A"):
     return next(
         r
         for r in t["pooled_metrics.csv"].to_dict("records")
-        if r["metric"] == metric and r["condition"] == condition
+        if r["metric"] == metric and r["Treatment"] == condition
     )
 
 
@@ -52,7 +52,7 @@ def comparison(t, subject, metric):
     return next(
         r
         for r in t["condition_comparison.csv"].to_dict("records")
-        if r["metric"] == metric and r["subject_id"] == subject
+        if r["metric"] == metric and r["ID"] == subject
     )
 
 
@@ -89,7 +89,7 @@ def test_audit_duplicate_selection_isolated_and_exclusions_preserved(batch, tmp_
     paths = [*results, tmp_path / "pending"]
     t = build_analysis(plan(), results, paths)
     dispositions = {
-        r["source_file"]: r["disposition"] for r in t["analysis_audit.csv"].to_dict("records")
+        r["Source file"]: r["disposition"] for r in t["analysis_audit.csv"].to_dict("records")
     }
     assert "Multiple Included" in dispositions[str(a)]
     assert dispositions[str(b)] == "Excluded" and len(dispositions) == 6
@@ -183,7 +183,7 @@ def test_exports_and_plan_restore(batch, tmp_path, fmt):
     assert (
         float(
             next(
-                r["pooled_value"] for r in rows if r["metric"] == ACCURACY and r["condition"] == "A"
+                r["pooled_value"] for r in rows if r["metric"] == ACCURACY and r["Treatment"] == "A"
             )
         )
         == 0.5
@@ -205,7 +205,7 @@ def test_pool_not_mean_rate_and_metric_specific_pair_counts(batch):
     row = next(
         r
         for r in t["pooled_metrics.csv"].to_dict("records")
-        if (r["metric"], r["condition"], r["phase"]) == (MEDPC_RATE, "A", "Reversal")
+        if (r["metric"], r["Treatment"], r["Phase"]) == (MEDPC_RATE, "A", "Reversal")
     )
     assert row["pooled_value"] == 5 and row["sum_numerator"] == 20 and row["sum_denominator"] == 240
     r = comparison(t, "x", ACCURACY)
@@ -223,9 +223,8 @@ def test_duplicate_hash_and_missing_keys(batch):
     b = add("007", "B", (1,))
     add("other", None, (7,))
     t = build_analysis(plan(), results, list(results))
-    dispositions = dict(
-        zip(t["analysis_audit.csv"].source_file, t["analysis_audit.csv"].disposition, strict=True)
-    )
+    audit = t["analysis_audit.csv"]
+    dispositions = dict(zip(audit["Source file"], audit.disposition, strict=True))
     assert dispositions[str(a)] == dispositions[str(b)] == "Duplicate Included source content"
     assert "Missing subject, condition, or imported phase" in dispositions.values()
     assert t["animal_metrics.csv"].empty
@@ -271,7 +270,7 @@ def test_mat_audit_source_matches_export_and_selected_alias_is_verified(tmp_path
     manifest = json.loads((folder / "manifest.json").read_text())
     with (folder / "analysis_audit.csv").open(newline="", encoding="utf-8") as stream:
         audit = next(csv.DictReader(stream))
-    assert audit["source_file"] == manifest["inputs"][0]["source_file"] == str(source.resolve())
+    assert audit["Source file"] == manifest["inputs"][0]["source_file"] == str(source.resolve())
     source.write_bytes(b"changed")
     with pytest.raises(SourcesChangedError):
         build_analysis(plan(), results, [alias])

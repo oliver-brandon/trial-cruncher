@@ -172,7 +172,7 @@ def test_filtered_inclusion_does_not_drop_export_rows_and_preserves_pending_meta
             header, *body = book["Phase metrics"].values
             rows = [dict(zip(header, row, strict=True)) for row in body]
             book.close()
-        assert {r["analysis_inclusion_status"] for r in rows} == {"Included", "Excluded"}
+        assert {r["Inclusion"] for r in rows} == {"Included", "Excluded"}
         assert len(rows) == 2
         manifest = json.loads((dest / "manifest.json").read_text())
         pending = next(i for i in manifest["inputs"] if i["source_file"] == str(later))

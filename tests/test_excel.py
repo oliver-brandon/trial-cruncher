@@ -10,6 +10,7 @@ import pytest
 from openpyxl import Workbook, load_workbook
 
 from trial_cruncher import excel
+from trial_cruncher.compact_results import export_column
 from trial_cruncher.excel import save_workbook
 from trial_cruncher.exporters import export_import_results
 from trial_cruncher.prl_metrics import METRIC_LABELS, calculate_prl_summary
@@ -86,8 +87,8 @@ def test_excel_round_trip_all_tables_and_source_snapshot(write_export, tmp_path)
     )
     assert json.loads(embedded) == manifest
     assert manifest["tables"]["Choices"]["rows"] == 4
-    assert manifest["workbook_schema_version"] == "7"
-    assert manifest["schema_version"] == "8"
+    assert manifest["workbook_schema_version"] == "8"
+    assert manifest["schema_version"] == "9"
     assert manifest["configuration"]["metric_eligibility_policy"] == "strict-withholding-v2"
     assert all(
         cell.data_type not in ("f", "e") and cell.hyperlink is None
@@ -125,22 +126,22 @@ def test_missing_zero_withheld_and_excluded_inputs(write_export, tmp_path, varia
     destination = export_import_results(results, [*results, pending], tmp_path, "xlsx")
     book = load_workbook(destination / "results.xlsx")
     (session,) = records(book["Sessions"])
-    assert session["subject_id"] == "0007"
+    assert session["ID"] == "0007"
     assert session["duration_s"] is None
     assert session["head_entries_recorded"] is False
     for metric in result.summary.metrics:
-        assert session[metric.name] == metric.value
+        assert session[export_column(metric.name)] == metric.value
     if variant in ("empty", "zero"):
         assert session["prl.correct_choice_count"] == 0
     if variant in ("invalid", "mismatch", "sparse", "missing"):
-        assert all(session[name] is None for name in METRIC_LABELS)
+        assert all(session[export_column(name)] is None for name in METRIC_LABELS)
     if variant == "zero":
-        assert session["prl.proportion_correct"] == 0
+        assert session["Proportion correct"] == 0
     if variant == "empty":
-        assert session["prl.proportion_correct"] is None
+        assert session["Proportion correct"] is None
     assert book["Choices"].max_row == len(result.session.events) + 1
     quality = records(book["Quality"])
-    inputs = {row["source_file"]: row for row in quality if row["record_type"] == "input"}
+    inputs = {row["Source file"]: row for row in quality if row["record_type"] == "input"}
     assert inputs[str(bad)]["input_status"] == "failed"
     assert inputs[str(bad)]["error"]
     assert inputs[str(pending)]["input_status"] == "not_imported"
@@ -150,7 +151,7 @@ def test_missing_zero_withheld_and_excluded_inputs(write_export, tmp_path, varia
         assert row["metric_status"] == metric.status
         assert json.loads(row["reasons_json"]) == list(metric.reasons)
     if variant == "invalid":
-        assert records(book["Choices"])[1]["correct"] is None
+        assert records(book["Choices"])[1]["Choice"] is None
         assert records(book["Choices"])[1]["raw_value"] == "1.23"
     book.close()
 
@@ -165,7 +166,7 @@ def test_large_metadata_unicode_and_line_feeds_are_lossless(write_export, tmp_pa
     book = load_workbook(destination / "results.xlsx")
     table = build_session_table([session], {path: result.summary})
     for index, name in enumerate(table.columns, 1):
-        if name in ("subject_id", "metadata_json"):
+        if name in ("ID", "metadata_json"):
             cell = book["Sessions"].cell(2, index)
             assert cell.value.startswith("[Full text: Provenance rows")
             assert restored_cell(book, "Sessions", cell.coordinate) == table.iloc[0][name]

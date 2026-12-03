@@ -200,8 +200,8 @@ class AnalysisReview(QDialog):
             frame = tables[filename]
             if filename == "pooled_metrics.csv":
                 front = [
-                    "condition",
-                    "phase",
+                    "Treatment",
+                    "Phase",
                     "metric",
                     "pooled_value",
                     "valid_animal_n",
