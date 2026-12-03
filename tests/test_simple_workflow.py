@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QFileDialog
 from qt_helpers import javascript, wait_until
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
-from trial_cruncher.compact_results import DATA_COLUMNS, data_values
+from trial_cruncher.compact_results import DATA_COLUMNS, DATA_EXPORT_COLUMNS, data_values
 from trial_cruncher.gui.web_shell import WebShell
 
 pytestmark = pytest.mark.skipif(
@@ -103,7 +103,8 @@ def test_data_view_and_compact_exports(app, phase_input, tmp_path, monkeypatch):
         assert csv_path.exists()
         with csv_path.open(newline="", encoding="utf-8") as f:
             csv_rows = list(csv.DictReader(f))
-        assert list(csv_rows[0]) == list(DATA_COLUMNS)
+        assert list(csv_rows[0]) == list(DATA_EXPORT_COLUMNS)
+        assert csv_rows[0]["Source file"]
         assert len(csv_rows) == 3
         assert any(
             float(row["Proportion correct"]) == 0.75
@@ -121,7 +122,7 @@ def test_data_view_and_compact_exports(app, phase_input, tmp_path, monkeypatch):
             timeout=20,
         )
         book = load_workbook(next(tmp_path.glob("*/results.xlsx")), read_only=True, data_only=True)
-        assert tuple(next(book["Data"].values)) == DATA_COLUMNS
+        assert tuple(next(book["Data"].values)) == DATA_EXPORT_COLUMNS
         assert book["Data"].max_row == 4
         metadata = book["Metadata"].values
         names = next(metadata)
@@ -132,10 +133,11 @@ def test_data_view_and_compact_exports(app, phase_input, tmp_path, monkeypatch):
             number = linked["Data row"]
             session_row = data_rows[number - 1]
             csv_row = csv_rows[number - 2]
+            source = Path(linked["Source file"])
             for name, excel_value, expected in zip(
-                DATA_COLUMNS,
+                DATA_EXPORT_COLUMNS,
                 session_row,
-                data_values(ctrl.import_results[Path(linked["Source file"])]),
+                (*data_values(ctrl.import_results[source]), str(source)),
                 strict=True,
             ):
                 if isinstance(expected, (int, float)):
