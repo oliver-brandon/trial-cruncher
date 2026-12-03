@@ -393,6 +393,62 @@ def test_project_sort_rules_round_trip_and_reject_invalid(tmp_path, write_export
         )
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("subject_id", "ID"), ("ID", "subject_id")],
+)
+def test_project_colliding_sort_names_keep_first_rule(tmp_path, write_export, first, second):
+    import pandas as pd
+
+    from trial_cruncher.gui.web_animal import _sorted_positions
+
+    source = write_export()
+    target = tmp_path / "colliding-sorts.tcproj.json"
+    save_project(target, [source], {}, {}, extensions=[".txt"], recursive=False)
+    payload = json.loads(target.read_text())
+    payload["analysis_sorts"] = {
+        "animal_metrics.csv": [
+            {"column": first, "descending": True},
+            {"column": second, "descending": False},
+            {"column": "value", "descending": False},
+        ]
+    }
+    target.write_text(json.dumps(payload), encoding="utf-8")
+    loaded = load_project(target)
+    expected = {
+        "animal_metrics.csv": [
+            {"column": "ID", "descending": True},
+            {"column": "value", "descending": False},
+        ]
+    }
+    assert loaded.project.analysis_sorts == expected
+    frame = pd.DataFrame({"ID": ["a", "b", "b"], "value": [1, 2, 1]})
+    positions = _sorted_positions(
+        SimpleNamespace(_web_sort_cache={}),
+        "animal_metrics.csv",
+        frame,
+        loaded.project.analysis_sorts["animal_metrics.csv"],
+    )
+    assert list(positions) == [2, 1, 0]
+    saved = save_project(
+        target,
+        [source],
+        {},
+        {},
+        extensions=[".txt"],
+        recursive=False,
+        analysis_sorts=loaded.project.analysis_sorts,
+        expected_project_sha256=loaded.file_sha256,
+    )
+    assert saved.project.analysis_sorts == expected
+    assert load_project(target).project.analysis_sorts == expected
+
+    payload["analysis_sorts"]["animal_metrics.csv"][1]["column"] = first
+    target.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="sorting"):
+        load_project(target)
+
+
 def test_legacy_plan_requiring_cohort_does_not_broaden(tmp_path, write_export):
     source = write_export()
     destination = tmp_path / "old.tcproj.json"

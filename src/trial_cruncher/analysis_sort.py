@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from trial_cruncher.compact_results import EXPORT_COLUMN_NAMES
+from trial_cruncher.compact_results import export_column
 
 SHEETS = {
     "analysis_audit.csv": "Analysis audit",
@@ -20,6 +20,7 @@ def validate_analysis_sorts(value: object) -> dict[str, list[dict[str, Any]]]:
         if not isinstance(rules, list):
             raise ValueError("Invalid animal analysis sorting rules.")
         seen = set()
+        directions = {}
         for rule in rules:
             if (
                 not isinstance(rule, dict)
@@ -31,11 +32,10 @@ def validate_analysis_sorts(value: object) -> dict[str, list[dict[str, Any]]]:
             ):
                 raise ValueError("Invalid animal analysis sorting rule.")
             seen.add(rule["column"])
+            # Sort rules are ordered by priority. A later alias adds no tie-break.
+            directions.setdefault(export_column(rule["column"]), rule["descending"])
         result[table] = [
-            {
-                "column": EXPORT_COLUMN_NAMES.get(rule["column"], rule["column"]),
-                "descending": rule["descending"],
-            }
-            for rule in rules
+            {"column": column, "descending": descending}
+            for column, descending in directions.items()
         ]
     return result
