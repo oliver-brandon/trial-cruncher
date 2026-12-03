@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from trial_cruncher.compact_results import EXPORT_COLUMN_NAMES
+
 SHEETS = {
     "analysis_audit.csv": "Analysis audit",
     "animal_metrics.csv": "Animal metrics",
@@ -29,5 +31,11 @@ def validate_analysis_sorts(value: object) -> dict[str, list[dict[str, Any]]]:
             ):
                 raise ValueError("Invalid animal analysis sorting rule.")
             seen.add(rule["column"])
-        result[table] = [dict(rule) for rule in rules]
+        result[table] = [
+            {
+                "column": EXPORT_COLUMN_NAMES.get(rule["column"], rule["column"]),
+                "descending": rule["descending"],
+            }
+            for rule in rules
+        ]
     return result

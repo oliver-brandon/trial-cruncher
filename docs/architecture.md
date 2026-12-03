@@ -57,11 +57,13 @@ recalculating them. IDs and treatment labels remain text, numeric zero remains
 numeric, and unavailable values carry reasons in metadata. Export scopes include
 all successful recordings regardless of display filters or study inclusion flags.
 
-The workbook presents one Data row per successful recording and one sheet per animal
-with recording blocks. Choice uses 1 for correct and 0 for incorrect. Outcome uses 1
-for rewarded and 0 for unrewarded. Missing values remain blank. Metadata links rows
-to sources, hashes and recorded warnings. Detailed exports retain the established
-versioned tables and animal-analysis data.
+The workbook presents one Data row per successful recording and one Trials sheet for
+every recorded choice, with the subject in the ID column. Choice uses 1 for correct
+and 0 for incorrect. Outcome uses 1 for rewarded and 0 for unrewarded. Missing values
+remain blank. Metadata links rows to sources, hashes and recorded warnings. The column
+set does not change when MATLAB files are in the batch. Detailed exports keep the wide
+session, choice, and phase tables, MATLAB event stores and arrays, and animal-analysis
+data. Overlapping facts use the compact column names and the same 1/0 choice encoding.
 
 The desktop uses `profile="compact"` for **Save Excel workbook…** and **Save CSV tables…**.
 The Python function `export_import_results()` defaults to `profile="detailed"` for

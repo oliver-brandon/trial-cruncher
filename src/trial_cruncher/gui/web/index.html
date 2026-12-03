@@ -53,12 +53,12 @@
     </section>
     <section class="action-bar" data-workflow-panel="export" hidden>
       <label>Folder name <input id="export-folder-name" type="text" aria-label="Export folder name"></label>
-      <button class="primary" data-action="export-excel">Save Excel workbook…</button>
-      <button data-action="export-csv">Save CSV tables…</button>
+      <button class="primary" data-action="export-excel" title="Data, Trials, and Metadata. The same columns for every file type.">Save Excel workbook…</button>
+      <button data-action="export-csv" title="data.csv, trials.csv, and metadata.csv. The same columns for every file type.">Save CSV tables…</button>
       <details id="advanced-export">
         <summary>Detailed exports</summary>
         <div class="export-choices">
-          <p>Full session and choice records, diagnostics, and any configured animal comparisons.</p>
+          <p>Advanced tables only: wide session, choice, and phase records, raw MATLAB event stores and arrays, and any animal comparisons. Choice and Outcome use the same 1 and 0 as Trials.</p>
           <button data-action="detailed-excel">Detailed Excel…</button>
           <button data-action="detailed-csv">Detailed CSV…</button>
         </div>

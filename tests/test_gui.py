@@ -91,7 +91,7 @@ def test_phase_assignment_dialog_import_snapshot_and_full_export(
             header, *body = book["Phase metrics"].values
             rows = [dict(zip(header, r, strict=True)) for r in body]
             book.close()
-        assert {r["source_file"]: r["phase"] for r in rows} == {
+        assert {r["Source file"]: r["Phase"] for r in rows} == {
             str(first): "Acquisition",
             str(second): "Reversal 2",
         }
@@ -439,7 +439,7 @@ def test_gui_export_all_results_and_dialog_cancel(app, write_export, monkeypatch
         else:
             with (destination / "sessions.csv").open(newline="") as stream:
                 rows = list(csv.DictReader(stream))
-        assert len(rows) == 1 and rows[0]["subject_id"] == "0007"
+        assert len(rows) == 1 and rows[0]["ID"] == "0007"
         manifest = json.loads((destination / "manifest.json").read_text())
         assert [entry["status"] for entry in manifest["inputs"]] == ["failed", "exported"]
         assert str(destination) in window.export_status.text()
@@ -576,11 +576,11 @@ def test_session_metrics_display_withholding_zero_and_clear(app, write_export, m
         wait_until(app, lambda: window._export_worker is None)
         (destination,) = path.parent.glob("*-trial-cruncher-export-*")
         with (destination / "sessions.csv").open(newline="") as stream:
-            exported = {row["source_file"]: row for row in csv.DictReader(stream)}
+            exported = {row["Source file"]: row for row in csv.DictReader(stream)}
         assert len(exported) == 3
-        assert exported[str(path)]["prl.proportion_correct"] == "0.5"
+        assert exported[str(path)]["Proportion correct"] == "0.5"
         assert exported[str(empty)]["prl.choice_count"] == "0"
-        assert exported[str(empty)]["prl.proportion_correct"] == ""
+        assert exported[str(empty)]["Proportion correct"] == ""
         assert exported[str(mismatch)]["prl.choice_count"] == ""
         assert (
             json.loads(exported[str(mismatch)]["metric_results_json"])[0]["status"] == "unavailable"

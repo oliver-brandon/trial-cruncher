@@ -8,7 +8,7 @@ import pandas as pd
 
 from trial_cruncher.matlab import MatRecording
 
-MAT_ARRAY_COLUMNS = ("source_file", "store", "field", "linear_index", "value", "unit")
+MAT_ARRAY_COLUMNS = ("Source file", "store", "field", "linear_index", "value", "unit")
 
 
 def mat_array_table(

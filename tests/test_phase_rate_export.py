@@ -1,8 +1,7 @@
-"""Whole-session rate copies in phase exports retain their own scope/availability."""
+"""Whole-session rate stays on the session table and is not copied onto phase rows."""
 
 import csv
 import json
-from dataclasses import asdict
 
 import pytest
 from openpyxl import load_workbook
@@ -11,7 +10,16 @@ from trial_cruncher import prl_metrics
 from trial_cruncher.exporters import export_import_results
 from trial_cruncher.prl_metrics import MEDPC_RATE
 from trial_cruncher.processing import import_medpc_file
-from trial_cruncher.tables import WHOLE_SESSION_RATE_COLUMN
+
+_DROPPED_PHASE_COLUMNS = (
+    "whole_session_medpc_trials_per_minute",
+    "whole_session_duration_s",
+    "whole_session_rate_scope",
+    "whole_session_rate_unit",
+    "whole_session_rate_status",
+    "whole_session_rate_reasons_json",
+    "whole_session_rate_result_json",
+)
 
 
 @pytest.mark.parametrize("format", ["csv", "xlsx"])
@@ -50,42 +58,43 @@ def test_rate_copy_matches_session_result_in_all_availability_states(
         session = dict(zip(header, values, strict=True))
         header, values = book["Phase metrics"].values
         phase = dict(zip(header, values, strict=True))
-        cell = book["Phase metrics"].cell(2, list(header).index(WHOLE_SESSION_RATE_COLUMN) + 1)
+        cell = book["Sessions"].cell(2, list(session).index("Trials/min") + 1)
         if rate.value is not None:
             assert cell.data_type == "n"
         assert "%" not in cell.number_format
-        # The rate remains one session metric in Quality, not a ninth phase metric.
+        # The rate remains one session metric in Quality, not a phase metric.
         qh, *qr = book["Quality"].values
         quality = [dict(zip(qh, row, strict=True)) for row in qr]
         assert len([r for r in quality if r["metric"] == MEDPC_RATE]) == 1
         book.close()
-    assert phase[WHOLE_SESSION_RATE_COLUMN] == session[MEDPC_RATE]
-    assert phase["whole_session_duration_s"] == session["duration_s"]
+    assert all(name not in phase for name in _DROPPED_PHASE_COLUMNS)
+    assert "Trials/min" not in phase
+    if rate.value is None:
+        assert session["Trials/min"] in ("", None)
+    else:
+        assert float(session["Trials/min"]) == pytest.approx(rate.value)
     assert phase["session_total_choices"] == session["prl.choice_count"]
-    assert phase["whole_session_rate_scope"] == "whole session"
-    assert phase["whole_session_rate_unit"] == rate.unit == "choices/min"
-    assert phase["whole_session_rate_status"] == rate.status
-    assert json.loads(phase["whole_session_rate_reasons_json"]) == list(rate.reasons)
-    expected = json.loads(json.dumps({**asdict(rate), "status": rate.status}))
-    assert json.loads(phase["whole_session_rate_result_json"]) == expected
     assert len(json.loads(phase["metric_results_json"])) == 8
     assert all(m["name"] != MEDPC_RATE for m in json.loads(phase["metric_results_json"]))
+    detail = next(m for m in json.loads(session["metric_results_json"]) if m["name"] == MEDPC_RATE)
+    assert detail["status"] == rate.status
     if case == "unassigned":
         assert phase["phase_status"] == "phase_unassigned"
-        assert rate.value is not None and phase["whole_session_rate_status"] == "available"
+        assert rate.value is not None and detail["status"] == "available"
     if case == "empty":
-        assert float(phase[WHOLE_SESSION_RATE_COLUMN]) == 0
+        assert float(session["Trials/min"]) == 0
     if case in ("bad_duration", "withheld"):
-        assert phase[WHOLE_SESSION_RATE_COLUMN] in ("", None)
-        assert phase["whole_session_rate_status"] == "unavailable"
-        assert json.loads(phase["whole_session_rate_reasons_json"])
+        assert session["Trials/min"] in ("", None)
+        assert detail["status"] == "unavailable"
+        assert detail["reasons"]
     if case == "warnings":
-        assert phase["whole_session_rate_status"] == "available_with_warnings"
+        assert detail["status"] == "available_with_warnings"
     manifest = json.loads((dest / "manifest.json").read_text())
-    copy = manifest["configuration"]["medpc_trials_per_minute"]["phase_table_copy"]
-    assert copy["value_column"] == WHOLE_SESSION_RATE_COLUMN
-    assert copy["count_column"] == "session_total_choices"
-    assert manifest["schema_version"] == "8"
+    recorded = manifest["configuration"]["medpc_trials_per_minute"]
+    assert "phase_table_copy" not in recorded
+    assert recorded["column"] == "Trials/min"
+    assert recorded["phase_table"] == "not copied; read Trials/min on the session table"
+    assert manifest["schema_version"] == "9"
     if format == "xlsx":
-        assert manifest["workbook_schema_version"] == "7"
+        assert manifest["workbook_schema_version"] == "8"
     assert (path.read_bytes(), path.stat().st_mtime_ns) == before

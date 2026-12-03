@@ -42,7 +42,7 @@ def test_partial_duration_uses_recorded_denominator_and_exports_snapshot(
             (row,) = csv.DictReader(stream)
         with (destination / "choices.csv").open(encoding="utf-8", newline="") as stream:
             assert len(list(csv.DictReader(stream))) == 4
-    assert float(row["prl.proportion_correct"]) == 0.5
+    assert float(row["Proportion correct"]) == 0.5
     assert float(row["duration_s"]) == float(duration)
     raw = json.loads(row["metadata_json"])["raw_medpc"]
     assert row["program"] == raw["headers"]["MSN"] == program

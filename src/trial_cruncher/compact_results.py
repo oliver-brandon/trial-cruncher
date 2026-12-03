@@ -7,6 +7,16 @@ from trial_cruncher.processing import ImportResult
 
 type Cell = str | int | float | None
 
+SOURCE_FILE = "Source file"
+SUBJECT = "ID"
+PHASE = "Phase"
+TREATMENT = "Treatment"
+CHOICE = "Choice"
+OUTCOME = "Outcome"
+INCLUSION = "Inclusion"
+INCLUSION_REASON = "Inclusion reason"
+TRIALS_TO_CRITERION = "Trials to criterion"
+
 COLUMN_GUIDE = {
     "ID": "Subject ID recorded in the source file.",
     "Phase": "Phase assigned when imported.",
@@ -25,6 +35,8 @@ COLUMN_GUIDE = {
     "Trials/min": "Whole-session Med-PC rate: 60 × recorded choices / task duration S (seconds).",
 }
 DATA_COLUMNS = tuple(COLUMN_GUIDE)
+# Same header on every batch. File type never inserts or drops it.
+DATA_EXPORT_COLUMNS = (*DATA_COLUMNS, SOURCE_FILE)
 
 
 _METRIC_NAMES = {
@@ -38,6 +50,34 @@ _METRIC_NAMES = {
     "Lose-shift incorrect": "prl.phase.lose_shift_incorrect",
     "Trials/min": "prl.medpc_trials_per_minute",
 }
+# Compact display names for detailed columns that repeat a Data-sheet fact.
+# Phase proportion correct is a different fact and keeps its metric ID.
+METRIC_EXPORT_COLUMNS = {metric: column for column, metric in _METRIC_NAMES.items()}
+EXPORT_COLUMN_NAMES = {
+    "source_file": SOURCE_FILE,
+    "subject_id": SUBJECT,
+    "analysis_condition": TREATMENT,
+    "condition": TREATMENT,
+    "phase": PHASE,
+    "analysis_inclusion_status": INCLUSION,
+    "inclusion": INCLUSION,
+    "analysis_inclusion_reason": INCLUSION_REASON,
+    "inclusion_reason": INCLUSION_REASON,
+    "correct": CHOICE,
+    "rewarded": OUTCOME,
+    "criterion_choice_ordinal": TRIALS_TO_CRITERION,
+    **METRIC_EXPORT_COLUMNS,
+}
+
+
+def export_column(name: str) -> str:
+    """Return the compact header when detailed used another name for this fact."""
+    return EXPORT_COLUMN_NAMES.get(name, name)
+
+
+def encoded_flag(value: object) -> int | None:
+    """Encode a decoded boolean as 1 or 0. Leave missing values blank."""
+    return int(value) if type(value) is bool else None
 
 
 def _metrics(result: ImportResult) -> dict[str, MetricResult]:
@@ -98,8 +138,4 @@ def trial_values(session: Session) -> Iterator[tuple[int, int | None, int | None
     for ordinal, event in enumerate(choices, 1):
         correct = event.attributes.get("correct")
         rewarded = event.attributes.get("rewarded")
-        yield (
-            ordinal,
-            int(correct) if type(correct) is bool else None,
-            int(rewarded) if type(rewarded) is bool else None,
-        )
+        yield (ordinal, encoded_flag(correct), encoded_flag(rewarded))

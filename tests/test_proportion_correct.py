@@ -24,9 +24,14 @@ def test_accuracy_proportions_in_both_export_tables(phase_input, tmp_path, codes
     out = export_import_results({path: result}, [path], tmp_path, format)
     if format == "xlsx":
         book = load_workbook(out / "results.xlsx")
-    for sheet, filename, column in [
-        ("Sessions", "sessions.csv", "prl.proportion_correct"),
-        ("Phase metrics", "phase_metrics.csv", "prl.phase.proportion_correct"),
+    for sheet, filename, column, metric_id in [
+        ("Sessions", "sessions.csv", "Proportion correct", "prl.proportion_correct"),
+        (
+            "Phase metrics",
+            "phase_metrics.csv",
+            "prl.phase.proportion_correct",
+            "prl.phase.proportion_correct",
+        ),
     ]:
         if format == "csv":
             with (out / filename).open(newline="") as f:
@@ -40,14 +45,14 @@ def test_accuracy_proportions_in_both_export_tables(phase_input, tmp_path, codes
             assert cell.number_format == "0.0000"
         assert float(row[column]) == pytest.approx(expected)
         assert not any("percent_correct" in key for key in row)
-        accuracy = next(m for m in json.loads(row["metric_results_json"]) if m["name"] == column)
+        accuracy = next(m for m in json.loads(row["metric_results_json"]) if m["name"] == metric_id)
         assert accuracy["unit"] == "proportion"
     if format == "xlsx":
         book.close()
     manifest = json.loads((out / "manifest.json").read_text())
-    assert manifest["schema_version"] == "8"
+    assert manifest["schema_version"] == "9"
     if format == "xlsx":
-        assert manifest["workbook_schema_version"] == "7"
+        assert manifest["workbook_schema_version"] == "8"
     assert manifest["configuration"]["metric_definition_version"] == "4"
     assert manifest["configuration"]["phase_definition_version"] == "2"
     assert manifest["configuration"]["metrics"][5]["unit"] == "proportion"

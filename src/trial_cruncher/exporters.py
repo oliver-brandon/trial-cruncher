@@ -37,7 +37,6 @@ from trial_cruncher.processing import (
 from trial_cruncher.source_tracking import require_current_sources
 from trial_cruncher.tables import (
     SCHEMA_VERSION,
-    WHOLE_SESSION_RATE_COLUMN,
     build_choice_table,
     build_phase_table,
     build_session_table,
@@ -299,15 +298,12 @@ def export_import_results(
                 "duration_source": "S (task-relative seconds)",
                 "unit": "choices/min",
                 "saved_A3": "raw only; not substituted",
-                "phase_table_copy": {
-                    "value_column": WHOLE_SESSION_RATE_COLUMN,
-                    "count_column": "session_total_choices",
-                    "duration_column": "whole_session_duration_s",
-                    "scope_column": "whole_session_rate_scope",
-                    "status_column": "whole_session_rate_status",
-                    "result_column": "whole_session_rate_result_json",
-                    "meaning": "Same whole-session result copied for convenience; not a phase rate",
-                },
+                "column": "Trials/min",
+                "phase_table": "not copied; read Trials/min on the session table",
+            },
+            "choice_encoding": {
+                "Choice": "1 = correct, 0 = incorrect, blank = unavailable",
+                "Outcome": "1 = rewarded, 0 = unrewarded, blank = unavailable",
             },
             "proportion_correct_denominator": "Recorded choices; no configured target substitution",
             "task_configuration": (
@@ -372,14 +368,13 @@ def export_import_results(
         if export_format == "csv":
             tables = compact_tables(results, paths, assignments, manifest)
         manifest["profile"] = "compact"
-        manifest["compact_profile_version"] = "2"
+        manifest["compact_profile_version"] = "3"
         manifest["configuration"]["task_configuration"] = "User-assigned phase per source"
         manifest["format"] = export_format
         manifest["configuration"]["row_levels"] = ["recording", "choice"]
-        manifest["configuration"]["medpc_trials_per_minute"].pop("phase_table_copy")
+        manifest["configuration"]["medpc_trials_per_minute"].pop("phase_table")
         manifest["configuration"]["compact_choice_encoding"] = {
-            "choice": "1 = correct, 0 = incorrect, blank = unavailable",
-            "outcome": "1 = rewarded, 0 = unrewarded, blank = unavailable",
+            **manifest["configuration"]["choice_encoding"],
             "trial": "1-based recorded choice order",
         }
         manifest["tables"] = {

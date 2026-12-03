@@ -358,6 +358,29 @@ def test_project_sort_rules_round_trip_and_reject_invalid(tmp_path, write_export
     )
     assert saved.project.analysis_sorts == sorts
     assert load_project(target).project.analysis_sorts == sorts
+    legacy = {
+        "animal_metrics.csv": [
+            {"column": "subject_id", "descending": False},
+            {"column": "condition", "descending": True},
+        ]
+    }
+    save_project(
+        target,
+        [source],
+        {},
+        {},
+        extensions=[".txt"],
+        recursive=False,
+        analysis_sorts=legacy,
+        expected_project_sha256=saved.file_sha256,
+    )
+    loaded = load_project(target)
+    assert loaded.project.analysis_sorts == {
+        "animal_metrics.csv": [
+            {"column": "ID", "descending": False},
+            {"column": "Treatment", "descending": True},
+        ]
+    }
     with pytest.raises(ValueError, match="sorting"):
         save_project(
             tmp_path / "bad.tcproj.json",

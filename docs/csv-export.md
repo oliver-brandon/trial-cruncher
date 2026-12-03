@@ -1,28 +1,63 @@
-# Session, choice, and phase CSV export (schema 8)
+# Session, choice, and phase CSV export (schema 9)
 
 ## Concise CSV
 
 The default CSV export creates `data.csv`, `trials.csv`, `metadata.csv`, and
-`manifest.json`. Data contains one row per successful recording. Trials contains
-one row per recorded choice and includes the source file, ID, phase and treatment.
+`manifest.json`. Those three tables use the same columns for a Med-PC batch, a MATLAB
+batch, and a mixed batch. Data contains one row per successful recording and always
+ends with Source file. Trials contains one row per recorded Med-PC choice and includes
+the source file, ID, phase and treatment. MATLAB recordings have no decoded trials.
 Choice is 1 for correct and 0 for incorrect. Outcome is 1 for rewarded and 0 for
 unrewarded. Missing values stay blank.
 
 Metadata includes a row for each selected source with status, source hash, inclusion,
-warnings, errors, metric unavailability reasons, and the original row number in Data (including the header). The manifest
-records configuration and software versions. Failed and unimported inputs appear in
-metadata and the manifest. Filters and inclusion flags do not limit the export.
+warnings, errors, metric unavailability reasons, Format (`Med-PC` or `MATLAB (TDT)`),
+and the original row number in Data (including the header). Format is present even
+when the batch has no MATLAB files. The manifest records configuration and software
+versions. Failed and unimported inputs appear in metadata and the manifest. Filters
+and inclusion flags do not limit the export.
 
-When MATLAB recordings are included, `mat_event_stores.csv` lists their store
-inventory and Data includes a Source file column. Behavioral metrics remain blank
-for MATLAB rows. See [MATLAB recording support](matlab.md).
+MATLAB event stores and raw arrays are not in this export. Behavioral metrics remain
+blank for MATLAB rows. See [MATLAB recording support](matlab.md).
 
 Enter a folder name on the Export tab before choosing the parent folder. The default
 uses the local date and saved project name in `YYYYMMDD-trial-cruncher-export-projectname`
 form, with `unsaved` for a project that has not been saved. If that name exists,
 the app adds `-2`, `-3`, and so on to create a new folder without overwriting it.
 
-## Detailed CSV (schema 8)
+## Detailed CSV (schema 9)
+
+Schema 9 is a breaking change for spreadsheets built on schema 8. Facts that the
+default Data and Trials tables already name now use those names and encodings in the
+wide tables:
+
+| Old column | Current column | Encoding |
+|---|---|---|
+| `source_file` | `Source file` | path text |
+| `subject_id` | `ID` | text |
+| `phase` | `Phase` | text |
+| `analysis_condition` | `Treatment` | text |
+| `analysis_inclusion_status` | `Inclusion` | Included / Excluded / Not reviewed |
+| `analysis_inclusion_reason` | `Inclusion reason` | text |
+| `correct` | `Choice` | 1 correct, 0 incorrect, blank unavailable |
+| `rewarded` | `Outcome` | 1 rewarded, 0 unrewarded, blank unavailable |
+| `prl.proportion_correct` | `Proportion correct` | 0–1 number |
+| `prl.medpc_trials_per_minute` | `Trials/min` | choices/min |
+| `prl.phase.perseverative_errors` | `Perseverative errors` | count |
+| `prl.phase.regressive_errors` | `Regressive errors` | count |
+| `prl.phase.adjusted_regressive_error_proportion` | `Adjusted regressive proportion` | 0–1 number |
+| `prl.phase.win_stay_correct` | `Win-stay correct` | probability |
+| `prl.phase.lose_shift_correct` | `Lose-shift correct` | probability |
+| `prl.phase.win_stay_incorrect` | `Win-stay incorrect` | probability |
+| `prl.phase.lose_shift_incorrect` | `Lose-shift incorrect` | probability |
+| `criterion_choice_ordinal` | `Trials to criterion` | one-based choice ordinal |
+
+`prl.phase.proportion_correct` stays under that metric ID. It is the phase proportion,
+not the session `Proportion correct` column. Metric IDs remain inside
+`metric_results_json` and on the Quality sheet. The phase table no longer copies
+`whole_session_medpc_trials_per_minute` or the surrounding whole-session rate
+columns. Read `Trials/min` on the session table. Nested JSON still uses `source_file`
+and metric IDs. The manifest input key remains `source_file`.
 
 The following sections describe the detailed export.
 
@@ -62,15 +97,15 @@ is never overwritten, and phase labels come from the reviewed import snapshot.
 Each CSV has a header even when it has no data rows. Sessions are sorted by source
 path; choices retain normalizer order (original Med-PC C-array index, not timestamp).
 One imported file currently yields one session. Join choice rows to sessions by
-`source_file` and `source_sha256`, not an invented session identifier.
+`Source file` and `source_sha256`, not an invented session identifier.
 
 Both tables have these columns:
 
 | Columns | Meaning |
 |---|---|
 | `schema_version`, `application_version` | Export contract and installed application versions |
-| `source_file`, `source_sha256`, `source_file_header` | Local input path, imported byte hash, and original `File:` header |
-| `subject_id`, `session_id`, `program` | Source/normalized identifiers; unknown IDs stay missing |
+| `Source file`, `source_sha256`, `source_file_header` | Local input path, imported byte hash, and original `File:` header |
+| `ID`, `session_id`, `program` | Source/normalized identifiers; unknown IDs stay missing |
 | `reader_version`, `normalizer_version` | Versions responsible for the imported interpretation |
 | `time_origin`, `time_unit` | For supported PRL, task start and seconds |
 | `warnings_json` | Complete session warnings as a JSON list, repeated on every choice row |
@@ -84,7 +119,7 @@ Additional `sessions.csv` columns:
 | `summary_checks_json` | Saved-count comparisons: true, false, or null (unavailable) |
 | `metadata_json` | Complete session metadata, including raw Med-PC headers, scalars, arrays, source text, line numbers, warnings, and versions |
 | `prl.choice_count`, `prl.correct_choice_count`, `prl.incorrect_choice_count` | Calculated recorded/correct/incorrect choice counts |
-| `prl.rewarded_choice_count`, `prl.unrewarded_choice_count`, `prl.proportion_correct` | Calculated outcome counts and proportion correct using recorded choices |
+| `prl.rewarded_choice_count`, `prl.unrewarded_choice_count`, `Proportion correct` | Calculated outcome counts and proportion correct using recorded choices. The column was `prl.proportion_correct` through schema 8. |
 | `metric_definition_set`, `metric_definition_version`, `metric_policy` | `prl-session-summary`, `3`, and `strict-withholding-v2` |
 | `metric_results_json` | All seven results: stable name, definition version, numeric value or null, unit, availability status, reasons, and warnings |
 | `metric_diagnostics_json` | C presence, terminator observation, observed/decoded/invalid record counts, post-terminator entries, index gaps, and saved-count checks |
@@ -102,7 +137,7 @@ Additional `choices.csv` columns:
 |---|---|
 | `event_name` | `choice`; these are events, not reconstructed trials |
 | `source_array`, `source_index`, `source_line`, `raw_value` | Original array/zero-based index/one-based text line/Decimal value |
-| `timestamp_s`, `outcome_code`, `correct`, `rewarded` | Existing normalized meaning, defined in [medpc.md](medpc.md) |
+| `timestamp_s`, `outcome_code`, `Choice`, `Outcome` | Time and raw outcome code keep their previous meaning. Choice is 1/0 for correct, Outcome is 1/0 for rewarded, and blank means unavailable. The decoded booleans remain inside `attributes_json`. |
 | `raw_values_json`, `attributes_json` | Complete event mappings, separate raw and normalized values |
 
 Invalid choices remain rows, with blank decoded fields and warnings. Sparse indices
@@ -221,8 +256,8 @@ Probability/adjusted proportion scales are 0–1; phase accuracy is also a 0–1
 Known zero denominators retain zero and an undefined flag, while withheld denominators
 stay blank with a missing flag. Neither becomes a fabricated zero probability.
 The phase table does not invent a phase-specific rate. The whole-session Med-PC
-rate is in Sessions and is copied into Phase metrics with explicit whole-session
-labels. The separate MAT rate remains deferred. See the
+rate is `Trials/min` on Sessions. Schema 9 does not copy it into Phase metrics.
+The separate MAT rate remains deferred. See the
 [phase specification](medpc-behavioral-metrics-spec.md) for formulas and examples.
 
 Schema 4 replaces percentage columns with `prl.proportion_correct` and
@@ -240,9 +275,11 @@ record the formula, whole-session scope, source, unit, availability, and reasons
 Invalid duration or a choice beyond S makes the rate blank without withholding
 otherwise eligible choice/phase metrics. See [rate definition](medpc-trials-per-minute.md).
 
-## Whole-session rate alongside phase metrics (schema 8)
+## Whole-session rate alongside phase metrics (removed in schema 9)
 
-`phase_metrics.csv` now includes the same reviewed session rate for convenience:
+Schema 8 copied the session rate onto `phase_metrics.csv`. Schema 9 removes that
+copy. The rate is only `Trials/min` on the session table (`prl.medpc_trials_per_minute`
+inside `metric_results_json`). The schema 8 columns were:
 
 | Column | Meaning |
 |---|---|
@@ -266,8 +303,10 @@ only the export layout advances. Create a new export to obtain the additional co
 
 ## Manual metadata in schema 8
 
-Sessions, Choices, and Phase metrics include `analysis_condition`, nullable boolean `analysis_included`, readable
-`analysis_inclusion_status`, `analysis_inclusion_reason`, and annotation version/source/hash.
+Sessions, Choices, and Phase metrics include `Treatment`, nullable boolean `analysis_included`, readable
+`Inclusion`, `Inclusion reason`, and annotation version/source/hash. Schema 8 called
+the text fields `analysis_condition`, `analysis_inclusion_status`, and
+`analysis_inclusion_reason`.
 All successful recordings remain, including excluded and not-reviewed recordings.
 The manifest includes the same assignments for failed/unimported inputs. Display
 filters do not select the exported analysis set. An inclusion flag is independent

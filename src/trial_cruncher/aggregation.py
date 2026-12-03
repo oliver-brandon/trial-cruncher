@@ -14,6 +14,7 @@ from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.analysis_plan import VERSION as VERSION
 from trial_cruncher.analysis_plan import AnalysisPlan
 from trial_cruncher.analysis_sort import SHEETS as SHEETS
+from trial_cruncher.compact_results import export_column
 from trial_cruncher.processing import (
     ImportResult,
     exported_mat_source,
@@ -68,7 +69,9 @@ def _individual_rows(result):
 
 def _frame(rows, columns):
     # Keep nullable integer/boolean observations intact through Excel serialization.
-    return pd.DataFrame([[r.get(k) for k in columns] for r in rows], columns=columns, dtype=object)
+    # Headers that repeat a compact fact use that fact's compact name.
+    names = [export_column(column) for column in columns]
+    return pd.DataFrame([[r.get(k) for k in columns] for r in rows], columns=names, dtype=object)
 
 
 def build_analysis(
