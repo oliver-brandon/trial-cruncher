@@ -18,6 +18,7 @@ DEFINITION_SET = "prl-session-summary"
 DEFINITION_VERSION = "4"
 ELIGIBILITY_POLICY = "strict-withholding-v2"
 MEDPC_RATE = "prl.medpc_trials_per_minute"
+MAT_RATE = "prl.mat_trials_per_minute"
 METRIC_LABELS = {
     "prl.choice_count": "Recorded choices",
     "prl.correct_choice_count": "Correct choices",
@@ -27,13 +28,20 @@ METRIC_LABELS = {
     "prl.proportion_correct": "Proportion correct",
     MEDPC_RATE: "Trials/min (Med-PC)",
 }
+MAT_METRIC_LABELS = {
+    **{name: label for name, label in METRIC_LABELS.items() if name != MEDPC_RATE},
+    MAT_RATE: "Trials/min (MATLAB cue-based)",
+}
+
+SESSION_METRIC_LABELS = METRIC_LABELS | MAT_METRIC_LABELS
+RATE_IDS = frozenset((MEDPC_RATE, MAT_RATE))
 METRIC_UNITS = {
     name: "proportion"
     if name == "prl.proportion_correct"
     else "choices/min"
-    if name == MEDPC_RATE
+    if name in RATE_IDS
     else "count"
-    for name in METRIC_LABELS
+    for name in SESSION_METRIC_LABELS
 }
 
 
@@ -61,6 +69,10 @@ class PRLSessionSummary:
     definition_version: str = DEFINITION_VERSION
     eligibility_policy: str = ELIGIBILITY_POLICY
 
+    @property
+    def rate(self) -> MetricResult | None:
+        return next((metric for metric in self.metrics if metric.name in RATE_IDS), None)
+
 
 def _metrics_from_counts(
     counts: Counter[int],
@@ -71,7 +83,7 @@ def _metrics_from_counts(
     warnings: tuple[str, ...],
     diagnostics: PRLDiagnostics,
     duration_reason: str = "Med-PC rate requires a finite, positive task duration S.",
-    timestamp_reason: str = "Med-PC rate is unavailable because a choice timestamp exceeds S.",
+    rate_name: str = MEDPC_RATE,
 ) -> PRLSessionSummary:
     """The only implementation of the seven session-summary formulas."""
     total = sum(counts.values())
@@ -80,13 +92,15 @@ def _metrics_from_counts(
     rate = None
     if duration is None or not math.isfinite(duration) or duration <= 0:
         rate_reasons.append(duration_reason)
-    elif any(event.timestamp_s is not None and event.timestamp_s > duration for event in events):
-        rate_reasons.append(timestamp_reason)
+    elif rate_name == MEDPC_RATE and any(
+        event.timestamp_s is not None and event.timestamp_s > duration for event in events
+    ):
+        rate_reasons.append("Med-PC rate is unavailable because a choice timestamp exceeds S.")
     elif not rate_reasons:
         rate = 60 * total / duration
         if not math.isfinite(rate):
             rate = None
-            rate_reasons.append("Med-PC rate cannot be represented as a finite number.")
+            rate_reasons.append("Trials/min cannot be represented as a finite number.")
     values = (
         total,
         correct,
@@ -97,8 +111,9 @@ def _metrics_from_counts(
         rate,
     )
     metrics = []
-    for name, value in zip(METRIC_LABELS, values, strict=True):
-        metric_reasons = tuple(rate_reasons if name == MEDPC_RATE else reasons)
+    labels = MAT_METRIC_LABELS if rate_name == MAT_RATE else METRIC_LABELS
+    for name, value in zip(labels, values, strict=True):
+        metric_reasons = tuple(rate_reasons if name == rate_name else reasons)
         if metric_reasons:
             value = None
         elif name == "prl.proportion_correct" and total == 0:
@@ -133,10 +148,9 @@ def _summary_from_mat_presses(session: Session) -> PRLSessionSummary:
         raise ValueError(
             "MATLAB PRL metrics require the MATLAB reader and PRL normalizer; re-import."
         )
-    duration_reason = (
-        "Trials/min requires a finite, positive task duration (the latest lever-press timestamp)."
+    duration_reason = metadata.get("mat_rate_reason") or (
+        "Trials/min requires a finite, positive cue-to-last-press duration."
     )
-    timestamp_reason = "Trials/min is unavailable because a choice timestamp exceeds task duration."
     blockers = tuple(metadata.get("mat_prl_blockers") or ())
     if blockers:
         return _metrics_from_counts(
@@ -156,7 +170,7 @@ def _summary_from_mat_presses(session: Session) -> PRLSessionSummary:
                 {},
             ),
             duration_reason=duration_reason,
-            timestamp_reason=timestamp_reason,
+            rate_name=MAT_RATE,
         )
     counts: Counter[int] = Counter()
     invalid = 0
@@ -188,7 +202,7 @@ def _summary_from_mat_presses(session: Session) -> PRLSessionSummary:
             True, False, len(session.events), sum(counts.values()), invalid, 0, False, {}
         ),
         duration_reason=duration_reason,
-        timestamp_reason=timestamp_reason,
+        rate_name=MAT_RATE,
     )
 
 

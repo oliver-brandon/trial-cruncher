@@ -196,7 +196,7 @@ def validate_reviewed_result(result: ImportResult) -> None:
             or result.summary.definition_set != prl_metrics.DEFINITION_SET
             or result.summary.definition_version != prl_metrics.DEFINITION_VERSION
             or result.summary.eligibility_policy != prl_metrics.ELIGIBILITY_POLICY
-            or tuple(m.name for m in result.summary.metrics) != tuple(prl_metrics.METRIC_LABELS)
+            or tuple(m.name for m in result.summary.metrics) != tuple(prl_metrics.MAT_METRIC_LABELS)
             or any(
                 m.definition_version != prl_metrics.DEFINITION_VERSION
                 for m in result.summary.metrics

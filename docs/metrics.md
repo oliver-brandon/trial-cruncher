@@ -26,9 +26,9 @@ assignment, strict withholding, formulas, denominators, and acceptance evidence.
 Missing phase labels leave these results unavailable without suppressing the
 existing session summaries. [Med-PC trials per minute](medpc-trials-per-minute.md)
 is now a separate, explicitly approved whole-session metric: 60 times validated
-recorded choices divided by S. MATLAB PRL sessions use those same calculators after
+recorded choices divided by S. MATLAB PRL sessions use the choice calculators after
 the press mapping in [MATLAB recordings](matlab.md). Their trials/min denominator is
-the latest lever-press timestamp, not S. FR MATLAB sessions are not calculated.
+the last choice timestamp minus the first St1 cue timestamp plus five seconds. FR MATLAB sessions are not calculated.
 
 Other future metric families include response/retrieval latencies, trials to criterion,
 and progressive-ratio breakpoint. Each needs its own
@@ -83,3 +83,8 @@ Domain reviewer and validation evidence (only when actually available):
   reproduce earlier results. Do not silently reinterpret existing metric names.
 - Test hand-calculated synthetic examples and separately compare real, approved
   reference cases. Distinguish software verification from scientific validation.
+
+For the separately versioned MATLAB PRL session rate, including formula, eligibility,
+clock origin and a worked example, see [MATLAB recordings](matlab.md). Its metric
+ID is `prl.mat_trials_per_minute`, definition version 4. Med-PC and MATLAB rates are pooled
+separately because their duration definitions differ.

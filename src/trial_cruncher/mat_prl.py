@@ -12,7 +12,7 @@ from trial_cruncher.models import Event, Session
 from trial_cruncher.phase_metrics import PhaseConfig, phase_config
 from trial_cruncher.prl import CHOICE_OUTCOMES
 
-NORMALIZER_VERSION = "1"
+NORMALIZER_VERSION = "2"
 TASKS = frozenset({"prl", "fr"})
 # TDTbin2mat names a 4-character epoc store with its trailing underscore.
 # Bare names are accepted when the underscored store is absent.
@@ -27,7 +27,7 @@ STORE_ALIASES = {
 # The early side covers float jitter only. The late side is the confirmed gap.
 PE1_MATCH_WINDOW_S = (0.001, 0.1)
 # Opposite-lever presses this close cannot be ordered. This is not the reward window.
-PRESS_ORDER_TIE_S = 1e-9
+PRESS_ORDER_TIE_S = 0.001
 CHOOSE_TASK = (
     "Choose PRL or FR for this MATLAB file. The file does not record which task "
     "was run, so PRL metrics were not calculated."
@@ -46,10 +46,10 @@ def mat_phase_config(phase: str | None) -> PhaseConfig:
         base.phase,
         base.assignment_source,
         base.version,
-        "mat-prl-press-sequence-v1",
+        "mat-prl-press-sequence-v2",
         "2026-12-03",
         (
-            "User selected PRL. CL1 and IL1 onsets, merged in time, are the trials. "
+            "User selected PRL. Deduplicated CL1 and IL1 presses in time order define choices. "
             f"A Pe1 onset from {PE1_MATCH_WINDOW_S[0]:g} s before through "
             f"{PE1_MATCH_WINDOW_S[1]:g} s after a press marks that press rewarded. "
             "Each Pe1 matches at most one press, the nearest one. "
@@ -100,6 +100,12 @@ def pe1_window_text() -> str:
     """Auditable description of ``PE1_MATCH_WINDOW_S``."""
     before, after = PE1_MATCH_WINDOW_S
     return f"{before:g} s before through {after:g} s after the press"
+
+
+def _within_edge_window(first: float, second: float) -> bool:
+    # Inputs are sorted. Adding the tolerance before comparison includes the
+    # endpoint without subtracting nearly equal floating-point timestamps.
+    return second <= first + PRESS_ORDER_TIE_S
 
 
 def _in_reward_window(press_s: float, reward_s: float) -> bool:
@@ -164,7 +170,11 @@ def normalize_mat_session(
         "mat_prl_blockers": (),
         "mat_lever_stores_present": False,
         "mat_press_count": None,
-        "mat_stores": {"correct": None, "incorrect": None, "reward": None},
+        "mat_stores": {"correct": None, "incorrect": None, "reward": None, "cue": None},
+        "mat_first_cue_s": None,
+        "mat_last_press_s": None,
+        "mat_rate_reason": None,
+        "mat_duplicate_edges": [],
     }
     if task != "prl":
         # The task message is shown in quality, review, and metric reasons.
@@ -198,17 +208,29 @@ def normalize_mat_session(
             store, times = parsed[role]
             presses.extend((timestamp, correct, index, store) for index, timestamp in times)
         presses.sort(key=lambda item: (item[0], 0 if item[1] else 1, item[2]))
-        metadata["mat_press_count"] = len(presses)
-        for earlier, later in zip(presses, presses[1:], strict=False):
-            if earlier[1] != later[1] and abs(earlier[0] - later[0]) <= PRESS_ORDER_TIE_S:
-                blockers.append(
-                    "Two lever presses of opposite correctness have the same timestamp, "
-                    "so trial order is ambiguous."
+        deduplicated = []
+        previous = None
+        for press in presses:
+            if previous is not None and _within_edge_window(previous[0], press[0]):
+                if previous[1] != press[1]:
+                    blockers.append(
+                        "Two lever presses of opposite correctness occur within 1 ms, "
+                        "so trial order is ambiguous."
+                    )
+                    break
+            previous = press
+            if deduplicated and _within_edge_window(deduplicated[-1][0], press[0]):
+                metadata["mat_duplicate_edges"].append(
+                    {"store": press[3], "store_index": press[2], "timestamp_s": press[0]}
                 )
-                break
-        _reward, reward_times = parsed["reward"]
-        rewarded, reward_notes = _assign_rewards(presses, reward_times)
-        warnings.extend(reward_notes)
+            else:
+                deduplicated.append(press)
+        if not blockers:
+            presses = deduplicated
+            metadata["mat_press_count"] = len(presses)
+            _reward, reward_times = parsed["reward"]
+            rewarded, reward_notes = _assign_rewards(presses, reward_times)
+            warnings.extend(reward_notes)
     else:
         metadata["mat_press_count"] = None
     metadata["mat_prl_blockers"] = tuple(blockers)
@@ -216,8 +238,31 @@ def normalize_mat_session(
     events: list[Event] = []
     duration = None
     if not blockers and levers_present and "reward" in parsed:
-        if presses:
-            duration = max(press[0] for press in presses)
+        cue_name, cue, cue_problem = _resolve_store(recording.epocs, ("St1_", "St1"))
+        metadata["mat_stores"]["cue"] = cue_name
+        cue_times = []
+        if cue_problem is None:
+            cue_times, cue_problem = _finite_onsets(cue_name, cue)
+            if cue_problem is None and not cue_times:
+                cue_problem = "St1 has no cue timestamps."
+        first_cue = min((time for _, time in cue_times), default=None)
+        last_press = presses[-1][0] if presses else None
+        metadata["mat_first_cue_s"] = first_cue
+        metadata["mat_last_press_s"] = last_press
+        if cue_problem is None:
+            if last_press is None:
+                cue_problem = "No lever press timestamp is available."
+            elif last_press < first_cue:
+                cue_problem = "Last lever press precedes the earliest St1 cue."
+            else:
+                elapsed = last_press - first_cue + 5
+                if math.isfinite(elapsed):
+                    duration = elapsed
+                else:
+                    cue_problem = "Cue-to-last-press duration exceeds the numeric range."
+        metadata["mat_rate_reason"] = cue_problem
+        if cue_problem:
+            warnings.append(cue_problem)
         for trial, (timestamp, correct, store_index, store) in enumerate(presses):
             code = _CODE[(correct, rewarded[trial])]
             events.append(

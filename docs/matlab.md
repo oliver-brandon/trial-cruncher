@@ -107,12 +107,13 @@ and it is not applied when the task is FR or unset.
 | `CL1_` or `CL1` | Correct lever-press timestamps (`onset`) |
 | `IL1_` or `IL1` | Incorrect lever-press timestamps (`onset`) |
 | `Pe1_` or `Pe1` | Reward timestamps (`onset`) |
+| `St1_` or `St1` | Cue timestamps used for the session rate |
 
 TDTbin2mat usually names a 4-character store with the trailing underscore (`CL1_`).
 The bare name is used only when the underscored store is absent. If both forms are
 present, that store is ambiguous and PRL metrics are withheld.
 
-Presses from `CL1` and `IL1` are merged in time order. That sequence is the trials.
+Presses from `CL1` and `IL1` are merged in time order. The earliest edge represents a press. Later edges of the same class within 1 ms of that retained edge count once. Original arrays and excluded edge indices remain available for provenance. Opposite-class presses within 1 ms make the order ambiguous and withhold the behavioral metrics. The resulting sequence is the recorded choices.
 There are no missed-response omissions: every trial is a press. Reward is
 probabilistic. A press with no matching `Pe1` is an unrewarded omission.
 
@@ -126,16 +127,31 @@ side is only for floating-point jitter. The late side is the confirmed gap.
 Each `Pe1` matches at most one press: the nearest press whose window contains it.
 When two presses are equally close, the later press wins, so an earlier press
 cannot consume a reward that belongs to a later press. A `Pe1` outside every window
-is a warning and does not reward a press. Two presses of opposite correctness at
-the same timestamp still withhold the metrics, because the trial order is unknown.
+is a warning and does not reward a press. Conflicting press classes within 1 ms withhold the metrics because the trial order is unknown.
 
 Compact **Metadata** records the window in **Pe1 window** on each MATLAB PRL row
 (`0.001 s before through 0.1 s after the press`). Med-PC, FR, and unselected
 MATLAB rows leave that column blank. The same bounds are stored on the session as
 `pe1_match_window_s` and travel in the detailed `metadata_json`.
 
-Task duration is the latest finite timestamp in `CL1` or `IL1`, not the span from
-the first press and not Med-PC `S`. Subject ID is the selected filename text before
+The MATLAB whole-session rate uses definition `prl.mat_trials_per_minute`,
+version 4 in the `prl-session-summary` definition set, in choices per minute. Its numerator is the number of eligible recorded
+choices after duplicate-edge handling. Its denominator is the elapsed time from the
+earliest recorded-animal `St1_` cue to the last choice press, plus 5 seconds.
+Cue and press timestamps use seconds on the same TDT clock.
+
+`duration_s = last_choice_s - first_cue_s + 5`
+
+`trials_per_minute = 60 × recorded_choices / duration_s`
+
+For example, 30 choices with the first cue at 50 s and last press at 225 s give
+a duration of 180 s and a rate of 10 choices/min. A missing, empty, ambiguous,
+or non-finite cue, a missing choice, or a last press preceding the first cue makes
+the rate unavailable with a reason. Other eligible choice metrics remain available
+when only cue evidence is missing. The cue and last-press timestamps, duration,
+raw event vectors and duplicate-edge records are retained in provenance.
+
+Subject ID is the selected filename text before
 the first underscore (`M17_day2_block.mat` → `M17`). A filename with no underscore
 uses the whole stem. A name with nothing before the underscore leaves the subject
 missing and warns. A missing `CL1`, `IL1`, or `Pe1` store, or a non-finite onset,
@@ -145,8 +161,7 @@ with zero events, not a missing store.
 The mapped presses are choice events with the same `correct` and `rewarded`
 attributes as Med-PC. Proportion correct, perseverative and regressive errors,
 win-stay and lose-shift, trials to the first three consecutive correct choices, and
-trials per minute are the existing PRL calculations. Trials/min is `60 × presses /
-duration`. Compact Data, Trials, and Metadata use the same columns and encodings as
+trials per minute use the defined MATLAB rate and the existing PRL choice calculations. Trials/min is `60 × recorded choices / duration_s`. Compact Data, Trials, and Metadata use the same columns and encodings as
 Med-PC: Choice is 1 or 0, Outcome is 1 for rewarded and 0 for unrewarded, with ID
 and Source file. Detailed session, choice, and phase tables use those columns too.
 Assign a phase before the phase metrics are calculated; session counts and
@@ -182,3 +197,7 @@ The reader was checked against four local Photon Cruncher recordings, including
 fixed-ratio and reversal examples, and with synthetic format tests. These checks
 establish software behavior for those examples. They do not establish behavioral
 interpretation or scientific validity for other recordings.
+
+The animal-analysis tables identify MATLAB and Med-PC session rates with separate
+metric IDs. Their different duration definitions are pooled separately within each
+condition and phase. Other eligible choice metrics can include either source.

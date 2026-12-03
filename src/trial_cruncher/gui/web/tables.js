@@ -219,7 +219,7 @@
         box.append(node("p", content.note));
         if (detailTab === "Session metrics") {
           const cards = node("div", undefined, "metric-cards");
-          for (const row of content.table.rows.filter(row => ["Recorded choices", "Correct choices", "Incorrect choices", "Proportion correct", "Trials/min (Med-PC)"].includes(row[0]))) {
+          for (const row of content.table.rows.filter(row => ["Recorded choices", "Correct choices", "Incorrect choices", "Proportion correct", "Trials/min (Med-PC)", "Trials/min (MATLAB cue-based)"].includes(row[0]))) {
             const card = node("div", undefined, "metric-card");
             card.dataset.metric = row[0].toLowerCase().replace(/[^a-z]+/g, "-");
             card.append(node("span", row[0]), node("strong", row[1]));

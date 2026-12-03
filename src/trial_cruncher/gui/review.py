@@ -22,7 +22,7 @@ from trial_cruncher.mat_prl import PE1_MATCH_WINDOW_S, pe1_window_text
 from trial_cruncher.models import Event
 from trial_cruncher.phase_metrics import METRIC_LABELS as PHASE_LABELS
 from trial_cruncher.phase_metrics import PhaseSummary
-from trial_cruncher.prl_metrics import DEFINITION_VERSION, METRIC_LABELS, PRLSessionSummary
+from trial_cruncher.prl_metrics import DEFINITION_VERSION, SESSION_METRIC_LABELS, PRLSessionSummary
 from trial_cruncher.processing import ImportResult
 
 
@@ -199,7 +199,7 @@ class ReviewPanel(QWidget):
             if metric.value is not None and metric.unit in ("proportion", "choices/min"):
                 value = f"{metric.value:.4f}"
             fields = (
-                METRIC_LABELS[metric.name],
+                SESSION_METRIC_LABELS[metric.name],
                 value,
                 metric.unit,
                 states[metric.status],
@@ -355,7 +355,10 @@ class ReviewPanel(QWidget):
                     f"Recording date: {display(mat.recording_date)}",
                     f"UTC start time: {display(mat.utc_start_time)}",
                     f"Imported phase: {display(result.imported_phase)}",
-                    f"Task duration (latest lever press, seconds): {display(session.duration_s)}",
+                    f"Rate duration (seconds): {display(session.duration_s)}",
+                    f"First cue (TDT seconds): {display(session.metadata.get('mat_first_cue_s'))}",
+                    "Last choice (TDT seconds): "
+                    + display(session.metadata.get("mat_last_press_s")),
                     f"Correct lever store: {display(stores.get('correct'))}",
                     f"Incorrect lever store: {display(stores.get('incorrect'))}",
                     f"Reward store: {display(stores.get('reward'))}",
@@ -381,7 +384,8 @@ class ReviewPanel(QWidget):
         if result.summary is not None:
             self.metric_note.setText(
                 "MATLAB PRL uses the same recorded-choice summaries as Med-PC.\n"
-                "Trials/min is 60 × presses / the latest lever-press timestamp, not Med-PC S."
+                "Trials/min uses deduplicated choices and the time from first St1 cue "
+                "to last choice, plus 5 seconds."
             )
             self.show_metrics(result.summary)
             quality = result.summary.diagnostics

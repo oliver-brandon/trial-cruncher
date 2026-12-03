@@ -49,7 +49,7 @@ manifest. Seven PRL session-summary metrics are implemented with the approved st
 withholding policy. Eight phase-level accuracy, error, and strategy metrics are also
 implemented with user-assigned phases and explicit criterion/denominator evidence.
 Med-PC trials per minute uses validated recorded choices and S. The separately
-defined MAT-derived rate and other metric families remain future work.
+defined MATLAB rate uses cue-to-last-choice timing plus five seconds.
 Extensions identify candidates only. Other formats/programs require representative
 example files and documented schemas. Synthetic tests verify software behavior, not
 scientific validity. See [Med-PC support and confirmed rules](docs/medpc.md) and
@@ -203,7 +203,7 @@ errors, adjusted regressive proportion, four win-stay/lose-shift probabilities, 
 to criterion, and trials per minute. Proportion correct is a fraction from 0 to 1.
 Trials to criterion is the ordinal of the choice completing three consecutive correct
 choices. Trials/min is 60 × recorded choices / task duration. Med-PC duration is S.
-MATLAB PRL duration is the latest lever-press timestamp.
+MATLAB PRL duration is the last choice timestamp minus the first St1 cue timestamp plus five seconds.
 
 The default CSV export contains `data.csv`, `trials.csv`, `metadata.csv`, and
 `manifest.json`. The Excel export contains `results.xlsx` (sheets **Data**, **Trials**,

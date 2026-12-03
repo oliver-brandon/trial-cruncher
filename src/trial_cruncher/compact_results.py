@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 
 from trial_cruncher.models import MetricResult, Session
+from trial_cruncher.prl_metrics import MAT_RATE, MEDPC_RATE
 from trial_cruncher.processing import ImportResult
 
 type Cell = str | int | float | None
@@ -37,7 +38,7 @@ COLUMN_GUIDE = {
     ),
     "Trials/min": (
         "Whole-session rate: 60 × recorded choices / task duration in seconds. "
-        "Med-PC duration is S. MATLAB PRL duration is the latest lever-press timestamp."
+        "Med-PC duration is S. MATLAB duration is last press minus first cue plus 5 seconds."
     ),
 }
 DATA_COLUMNS = tuple(COLUMN_GUIDE)
@@ -54,11 +55,12 @@ _METRIC_NAMES = {
     "Lose-shift correct": "prl.phase.lose_shift_correct",
     "Win-stay incorrect": "prl.phase.win_stay_incorrect",
     "Lose-shift incorrect": "prl.phase.lose_shift_incorrect",
-    "Trials/min": "prl.medpc_trials_per_minute",
+    "Trials/min": MEDPC_RATE,
 }
 # Compact display names for detailed columns that repeat a Data-sheet fact.
 # Phase proportion correct is a different fact and keeps its metric ID.
 METRIC_EXPORT_COLUMNS = {metric: column for column, metric in _METRIC_NAMES.items()}
+METRIC_EXPORT_COLUMNS[MAT_RATE] = "Trials/min"
 EXPORT_COLUMN_NAMES = {
     "source_file": SOURCE_FILE,
     "subject_id": SUBJECT,
@@ -103,6 +105,8 @@ def data_values(result: ImportResult) -> tuple[Cell, ...]:
         "Trials to criterion": phase.diagnostics.criterion_choice_ordinal if phase else None,
     }
     for column, name in _METRIC_NAMES.items():
+        if column == "Trials/min" and result.mat_recording is not None:
+            name = MAT_RATE
         metric = metrics.get(name)
         values[column] = metric.value if metric else None
     return tuple(values[column] for column in DATA_COLUMNS)
@@ -124,6 +128,8 @@ def data_reasons(result: ImportResult) -> dict[str, str]:
     metrics = _metrics(result)
     reasons: dict[str, str] = {}
     for column, name in _METRIC_NAMES.items():
+        if column == "Trials/min" and result.mat_recording is not None:
+            name = MAT_RATE
         metric = metrics.get(name)
         if metric is None:
             reasons[column] = result.error or "Metric unavailable; import the recording."

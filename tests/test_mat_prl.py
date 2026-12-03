@@ -17,7 +17,7 @@ from trial_cruncher.processing import import_medpc_file, import_recording
 from trial_cruncher.projects import load_project, save_project
 
 
-def _write(path: Path, *, correct, incorrect, reward) -> None:
+def _write(path: Path, *, correct, incorrect, reward, cue=(0.0,)) -> None:
     savemat(
         path,
         {
@@ -26,6 +26,7 @@ def _write(path: Path, *, correct, incorrect, reward) -> None:
                     "CL1_": {"onset": list(correct)},
                     "IL1_": {"onset": list(incorrect)},
                     "Pe1_": {"onset": list(reward)},
+                    "St1_": {"onset": list(cue)},
                 }
             }
         },
@@ -42,7 +43,7 @@ def test_presses_merge_in_time_and_a_late_pe1_still_rewards(tmp_path):
     result = import_recording(path, "Reversal", mat_task="prl")
     assert result.error is None
     assert result.session.subject_id == "M17"
-    assert result.session.duration_s == 3.0
+    assert result.session.duration_s == 8.0
     outcomes = [
         (event.attributes["correct"], event.attributes["rewarded"])
         for event in result.session.events
@@ -50,7 +51,7 @@ def test_presses_merge_in_time_and_a_late_pe1_still_rewards(tmp_path):
     assert outcomes == [(True, False), (False, False), (True, True)]
     assert any("Pe1 onset 2" in warning for warning in result.session.warnings)
     assert _value(result, "Proportion correct") == pytest.approx(2 / 3)
-    assert _value(result, "Trials/min") == pytest.approx(60)
+    assert _value(result, "Trials/min") == pytest.approx(22.5)
 
 
 def test_pe1_a_few_milliseconds_late_is_rewarded(tmp_path):
@@ -119,7 +120,7 @@ def test_subject_filename_and_duration_follow_the_confirmed_mapping(tmp_path):
     _write(plain, correct=[1.5, 4.25], incorrect=[], reward=[1.5])
     result = import_recording(plain, mat_task="prl")
     assert result.session.subject_id == "OnlySubject"
-    assert result.session.duration_s == 4.25
+    assert result.session.duration_s == 9.25
 
     blank = tmp_path / "_day.mat"
     _write(blank, correct=[1.0], incorrect=[], reward=[1.0])
@@ -142,7 +143,7 @@ def test_three_correct_criterion_matches_medpc(tmp_path, phase_input):
         "Lose-shift incorrect",
     ):
         assert _value(mat, column) == _value(medpc, column)
-    assert _value(mat, "Trials/min") == pytest.approx(6)
+    assert _value(mat, "Trials/min") == pytest.approx(60 * 4 / 45)
     assert mat.phase_summary.diagnostics.criterion_source_index == 2
 
 
@@ -194,7 +195,7 @@ def test_compact_and_detailed_export_fill_shared_columns(tmp_path):
     assert data["Source file"] == str(path.resolve())
     assert float(data["Proportion correct"]) == pytest.approx(0.75)
     assert data["Trials to criterion"] == "3"
-    assert float(data["Trials/min"]) == pytest.approx(6)
+    assert float(data["Trials/min"]) == pytest.approx(60 * 4 / 45)
     with (folder / "trials.csv").open(newline="") as stream:
         trials = list(csv.DictReader(stream))
     assert [(row["Trial"], row["Choice"], row["Outcome"]) for row in trials] == [
@@ -282,6 +283,8 @@ def test_ui_task_list_selects_prl_or_fr(app, tmp_path):
         assert window.overview.model.row(0).quality == "Available"
         window.review_path(path)
         assert "Pe1" in window.review.details.toPlainText()
+        assert window.review.metric_table.item(6, 0).text() == "Trials/min (MATLAB cue-based)"
+        assert window.overview.model.row(0).value(13) == _value(result, "Trials/min")
 
         window.mat_task_box.setCurrentIndex(window.mat_task_box.findData("fr"))
         window.import_button.click()
@@ -292,3 +295,85 @@ def test_ui_task_list_selects_prl_or_fr(app, tmp_path):
         assert window.overview.model.row(0).quality == "FR not supported"
     finally:
         window.close()
+
+
+def test_cue_based_duration_and_duplicate_edges(tmp_path):
+    path = tmp_path / "A_reversal.mat"
+    _write(path, correct=[100, 100.0005, 225], incorrect=[150], reward=[], cue=[50])
+    result = import_recording(path, "Reversal", mat_task="prl")
+    assert len(result.session.events) == 3
+    assert result.session.duration_s == 180
+    assert result.session.metadata["mat_duplicate_edges"] == [
+        {"store": "CL1_", "store_index": 1, "timestamp_s": 100.0005}
+    ]
+    assert _value(result, "Trials/min") == pytest.approx(1)
+
+
+@pytest.mark.parametrize("cue", [[], [float("nan")], [11]])
+def test_unavailable_cue_withholds_rate_only(tmp_path, cue):
+    path = tmp_path / "A_missing.mat"
+    _write(path, correct=[10], incorrect=[], reward=[], cue=cue)
+    result = import_recording(path, "Reversal", mat_task="prl")
+    assert result.session.duration_s is None
+    assert result.session.metadata["mat_rate_reason"]
+    assert _value(result, "Trials/min") is None
+    assert _value(result, "Proportion correct") == 1
+
+
+def test_opposite_edges_within_millisecond_withhold(tmp_path):
+    path = tmp_path / "A_conflict.mat"
+    _write(path, correct=[10], incorrect=[10.0005], reward=[])
+    result = import_recording(path, "Reversal", mat_task="prl")
+    assert _value(result, "Proportion correct") is None
+    assert "trial order is ambiguous" in data_reasons(result)["Proportion correct"]
+
+
+def test_missing_or_ambiguous_cue_does_not_hide_choice_metrics(tmp_path):
+    missing = tmp_path / "A_missing_cue.mat"
+    savemat(
+        missing,
+        {
+            "data": {
+                "epocs": {
+                    "CL1_": {"onset": [10]},
+                    "IL1_": {"onset": []},
+                    "Pe1_": {"onset": []},
+                }
+            }
+        },
+    )
+    result = import_recording(missing, "Reversal", mat_task="prl")
+    assert result.session.duration_s is None
+    assert "St1 is missing" in result.session.metadata["mat_rate_reason"]
+    assert _value(result, "Proportion correct") == 1
+    assert _value(result, "Trials/min") is None
+
+    ambiguous = tmp_path / "A_ambiguous_cue.mat"
+    savemat(
+        ambiguous,
+        {
+            "data": {
+                "epocs": {
+                    "CL1_": {"onset": [10]},
+                    "IL1_": {"onset": []},
+                    "Pe1_": {"onset": []},
+                    "St1_": {"onset": [1]},
+                    "St1": {"onset": [2]},
+                }
+            }
+        },
+    )
+    result = import_recording(ambiguous, "Reversal", mat_task="prl")
+    assert result.session.duration_s is None
+    assert "both" in result.session.metadata["mat_rate_reason"]
+    assert _value(result, "Proportion correct") == 1
+
+
+def test_one_millisecond_boundaries(tmp_path):
+    path = tmp_path / "A_boundary.mat"
+    _write(path, correct=[10, 10.001, 10.0018, 11], incorrect=[], reward=[])
+    result = import_recording(path, "Reversal", mat_task="prl")
+    assert [e.timestamp_s for e in result.session.events] == [10, 10.0018, 11]
+    _write(path, correct=[10], incorrect=[10.001], reward=[])
+    result = import_recording(path, "Reversal", mat_task="prl")
+    assert _value(result, "Proportion correct") is None

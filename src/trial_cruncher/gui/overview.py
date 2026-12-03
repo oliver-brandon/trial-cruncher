@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
 from trial_cruncher.models import MetricResult
-from trial_cruncher.prl_metrics import METRIC_LABELS
+from trial_cruncher.prl_metrics import METRIC_LABELS, SESSION_METRIC_LABELS
 from trial_cruncher.processing import ImportResult
 
 HEADERS = (
@@ -39,7 +39,7 @@ HEADERS = (
     "Unrewarded",
     "Proportion correct",
     "Warnings",
-    "Trials/min\n(Med-PC)",
+    "Trials/min\n(whole session)",
     "Condition / treatment",
     "Analysis inclusion",
     "Inclusion reason",
@@ -122,7 +122,9 @@ class OverviewRow:
 
     def metric(self, column: int) -> MetricResult | None:
         if self.result and self.result.summary:
-            name = METRIC_NAMES[6 if column == 13 else column - 6]
+            if column == 13:
+                return self.result.summary.rate
+            name = METRIC_NAMES[column - 6]
             return next((m for m in self.result.summary.metrics if m.name == name), None)
         return None
 
@@ -185,7 +187,11 @@ class OverviewRow:
         if 6 <= column <= 11 or column == 13:
             metric = self.metric(column)
             if metric:
-                lines += [METRIC_LABELS[metric.name], f"Status: {metric.status}", *metric.reasons]
+                lines += [
+                    SESSION_METRIC_LABELS[metric.name],
+                    f"Status: {metric.status}",
+                    *metric.reasons,
+                ]
         elif column == 1 and self.result and self.result.summary:
             lines += list(
                 dict.fromkeys(reason for m in self.result.summary.metrics for reason in m.reasons)
@@ -315,9 +321,11 @@ class OverviewModel(QAbstractTableModel):
             if role == Qt.ItemDataRole.DisplayRole:
                 return HEADERS[section]
             if role == Qt.ItemDataRole.ToolTipRole:
-                if 6 <= section <= 11 or section == 13:
+                if section == 13:
+                    return "Whole-session rate using the recording’s duration definition."
+                if 6 <= section <= 11:
                     return (
-                        METRIC_LABELS[METRIC_NAMES[6 if section == 13 else section - 6]]
+                        METRIC_LABELS[METRIC_NAMES[section - 6]]
                         + "; unavailable/withheld values sort last."
                     )
                 if section == 4:

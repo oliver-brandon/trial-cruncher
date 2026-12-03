@@ -34,6 +34,7 @@ POOL_UNITS = {
     ADJUSTED: ("regressive errors", "postcriterion choices", "proportion"),
     **{name: ("successes", "eligible pairs", "probability") for name in phase_metrics.STRATEGIES},
     prl_metrics.MEDPC_RATE: ("choices", "seconds", "choices/min"),
+    prl_metrics.MAT_RATE: ("choices", "seconds", "choices/min"),
 }
 
 
@@ -48,7 +49,8 @@ def _individual_rows(result):
     evidence[ADJUSTED] = (d.adjusted_regressive.numerator, d.adjusted_regressive.denominator)
     evidence[ACCURACY] = (d.correct_choice_count, d.valid_choice_count)
     evidence["prl.proportion_correct"] = evidence[ACCURACY]
-    evidence[prl_metrics.MEDPC_RATE] = (summary.metrics[0].value, result.session.duration_s)
+    if summary.rate is not None:
+        evidence[summary.rate.name] = (summary.metrics[0].value, result.session.duration_s)
     for metric in (*summary.metrics, *phase.metrics):
         num, den = evidence.get(metric.name, (None, None))
         yield {
@@ -86,9 +88,16 @@ def build_analysis(
     expected_hashes = reviewed_source_hashes(results, paths)
     require_current_sources(expected_hashes)
     audit, cells, groups, hashes = _candidates(plan, results, paths, assignments)
+    rate_metrics = {
+        metric.name
+        for items in cells.values()
+        for item in items
+        for metric in results[item["_lookup"]].summary.metrics
+        if metric.name in prl_metrics.RATE_IDS
+    } or {prl_metrics.MEDPC_RATE}
     individual, observed, blocked = _select_metrics(plan, results, cells, groups, hashes)
-    pooled = _pool(plan, cells, observed, blocked)
-    comparison, labels = _compare(plan, audit, groups, observed, blocked)
+    pooled = _pool(plan, cells, observed, blocked, rate_metrics)
+    comparison, labels = _compare(plan, audit, groups, observed, blocked, rate_metrics)
     tables = _tables(audit, individual, pooled, comparison, labels)
     require_current_sources(expected_hashes)
     return tables
@@ -180,7 +189,8 @@ def _select_metrics(plan, results, cells, groups, hashes):
             continue
         (item,) = items
         item["disposition"] = "selected"
-        for m in _individual_rows(results[item["_lookup"]]):
+        result = results[item["_lookup"]]
+        for m in _individual_rows(result):
             row = {
                 **{
                     k: item[k]
@@ -201,7 +211,7 @@ def _select_metrics(plan, results, cells, groups, hashes):
     return individual, observed, blocked
 
 
-def _pool(plan, cells, observed, blocked):
+def _pool(plan, cells, observed, blocked, rate_metrics):
     animals_by_cell = defaultdict(list)
     for subject, condition, phase in cells:
         animals_by_cell[condition, phase].append(subject)
@@ -209,7 +219,10 @@ def _pool(plan, cells, observed, blocked):
     for condition, phase in product(plan.conditions, plan.phases):
         animals = sorted(animals_by_cell[condition, phase])
         n_files = sum(len(cells[a, condition, phase]) for a in animals)
+        n_selected = sum((a, condition, phase) not in blocked for a in animals)
         for metric, (num_unit, den_unit, unit) in POOL_UNITS.items():
+            if metric in prl_metrics.RATE_IDS and metric not in rate_metrics:
+                continue
             rows = [
                 observed[a, condition, phase, metric]
                 for a in animals
@@ -219,11 +232,11 @@ def _pool(plan, cells, observed, blocked):
             zero = sum(
                 r["denominator"] == 0 and r["numerator"] == 0
                 for r in rows
-                if metric != prl_metrics.MEDPC_RATE
+                if metric not in prl_metrics.RATE_IDS
             )
             numerator = sum(r["numerator"] for r in valid)
             denominator = sum(r["denominator"] for r in valid)
-            scale = 60 if metric == prl_metrics.MEDPC_RATE else 1
+            scale = 60 if metric in prl_metrics.RATE_IDS else 1
             row = {
                 "condition": condition,
                 "phase": phase,
@@ -241,11 +254,11 @@ def _pool(plan, cells, observed, blocked):
                 "scale": scale,
                 "candidate_sessions": n_files,
                 "candidate_animals": len(animals),
-                "selected_sessions": len(rows),
+                "selected_sessions": n_selected,
                 "valid_animal_n": len(valid),
                 "zero_opportunity_n": zero,
-                "unavailable_n": len(rows) - len(valid) - zero,
-                "ambiguous_animal_n": len(animals) - len(rows),
+                "unavailable_n": n_selected - len(valid) - zero,
+                "ambiguous_animal_n": len(animals) - n_selected,
                 "reason": "Duration sum exceeds numeric range"
                 if not math.isfinite(denominator)
                 else None
@@ -258,7 +271,11 @@ def _pool(plan, cells, observed, blocked):
                             "subject_id": a,
                             "sources": [i["source_file"] for i in cells[a, condition, phase]],
                             "reason": blocked.get((a, condition, phase))
-                            or json.loads(observed[a, condition, phase, metric]["reasons"]),
+                            or (
+                                json.loads(observed[a, condition, phase, metric]["reasons"])
+                                if (a, condition, phase, metric) in observed
+                                else ["Rate definition does not apply to this source format."]
+                            ),
                         }
                         for a in animals
                         if (a, condition, phase, metric) not in observed
@@ -270,7 +287,7 @@ def _pool(plan, cells, observed, blocked):
     return pooled
 
 
-def _compare(plan, audit, groups, observed, blocked):
+def _compare(plan, audit, groups, observed, blocked, rate_metrics):
     sources = defaultdict(list)
     for item in audit:
         sources[item["subject_id"], item["condition"], item["phase"]].append(item)
@@ -281,6 +298,11 @@ def _compare(plan, audit, groups, observed, blocked):
     comparison = []
     keys = list(product(plan.conditions, plan.phases))
     labels = {key: json_text(key) for key in keys}
+    metrics = tuple(
+        m
+        for m in (*ALL_METRICS, prl_metrics.MAT_RATE)
+        if m not in prl_metrics.RATE_IDS or m in rate_metrics
+    )
     for subject in sorted(groups):
         expected = [
             key for key in keys if plan.design == "within-subjects" or key[0] in groups[subject]
@@ -292,7 +314,7 @@ def _compare(plan, audit, groups, observed, blocked):
         subsets = [
             (json_text(axis), [labels[key] for key in axis]) for axis in axes if len(axis) > 1
         ]
-        for metric in ALL_METRICS:
+        for metric in metrics:
             row = {
                 "subject_id": subject,
                 "design": plan.design,
@@ -319,6 +341,8 @@ def _compare(plan, audit, groups, observed, blocked):
                     else (
                         [blocked[subject, c, p]]
                         if (subject, c, p) in blocked
+                        else ["Rate definition does not apply to this source format."]
+                        if "selected" in issues
                         else issues or ["Missing selected recording"]
                     ),
                 }

@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
 from trial_cruncher.gui.overview import BatchSortProxy, OverviewModel, OverviewRow
 from trial_cruncher.models import MetricResult
 from trial_cruncher.phase_metrics import METRIC_LABELS, PhaseSummary, RatioEvidence
-from trial_cruncher.prl_metrics import MEDPC_RATE
 
 HEADERS = (
     "File",
@@ -52,8 +51,8 @@ HEADERS = (
     "Program",
     "Date (source text)",
     "Session\nchoices",
-    "Task duration\nS (seconds)",
-    "Trials/min\n(Med-PC)",
+    "Rate duration\n(seconds)",
+    "Trials/min\n(whole session)",
     "Rate status",
     "Condition /\ntreatment",
     "Analysis\ninclusion",
@@ -130,7 +129,7 @@ class PhaseRow:
         result = self.source.result
         if self.source.source_issue or not result or result.error or not result.summary:
             return None
-        return next((m for m in result.summary.metrics if m.name == MEDPC_RATE), None)
+        return result.summary.rate
 
     @property
     def rate_status(self) -> str:
@@ -231,13 +230,16 @@ class PhaseRow:
             return self.source.tooltip(column - 17)
         lines = [str(self.path), f"Phase status: {self.status}"]
         if column >= 27:
+            is_mat = bool(self.source.result and self.source.result.mat_recording)
             lines = [
                 str(self.path),
                 f"Rate status: {self.rate_status}",
-                "Whole-session Med-PC rate = 60 × recorded choices / S.",
-                "Includes waiting/timeout time; independent of phase assignment.",
+                "Whole-session MATLAB rate = 60 × choices / (last choice − first St1 cue + 5 s)."
+                if is_mat
+                else "Whole-session Med-PC rate = 60 × recorded choices / S.",
+                "Independent of phase assignment.",
                 f"Recorded choices: {self.value(27)}",
-                f"Duration S (seconds): {self.value(28)}",
+                f"Rate duration (seconds): {self.value(28)}",
             ]
             if self.rate:
                 lines += [
@@ -668,7 +670,7 @@ class BatchPhaseOverview(QWidget):
         units = (
             "Manual metadata; inclusion is separate from data quality."
             if self.column_view.currentText() == "Experiment metadata"
-            else "Med-PC rate uses whole-session choices and S (seconds)."
+            else "Whole-session rate uses Med-PC S or the MATLAB cue-based duration."
             if self.proxy.rate_view
             else "Phase ratios use 0–1."
         )

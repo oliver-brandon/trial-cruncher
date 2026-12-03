@@ -260,7 +260,8 @@ Known zero denominators retain zero and an undefined flag, while withheld denomi
 stay blank with a missing flag. Neither becomes a fabricated zero probability.
 The phase table does not invent a phase-specific rate. The whole-session Med-PC
 rate is `Trials/min` on Sessions. Schema 9 does not copy it into Phase metrics.
-The separate MAT rate remains deferred. See the
+The separately defined MATLAB rate uses the cue-to-last-choice duration described in
+[MATLAB recordings](matlab.md). See the
 [phase specification](medpc-behavioral-metrics-spec.md) for formulas and examples.
 
 Schema 4 replaces percentage columns with `prl.proportion_correct` and

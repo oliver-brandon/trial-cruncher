@@ -274,3 +274,75 @@ def test_mat_audit_source_matches_export_and_selected_alias_is_verified(tmp_path
     source.write_bytes(b"changed")
     with pytest.raises(SourcesChangedError):
         build_analysis(plan(), results, [alias])
+
+
+def test_mixed_source_rates_have_separate_pools_and_missing_reasons(batch, tmp_path):
+    from scipy.io import savemat
+
+    from trial_cruncher.prl_metrics import MAT_RATE
+    from trial_cruncher.processing import import_recording
+
+    results, add = batch
+    add("002", "A", (1, 7), duration=60)
+    mat = tmp_path / "001_test.mat"
+    savemat(
+        mat,
+        {
+            "data": {
+                "epocs": {
+                    "CL1_": {"onset": [225.0]},
+                    "IL1_": {"onset": [100.0]},
+                    "Pe1_": {"onset": [225.0]},
+                    "St1_": {"onset": [50.0]},
+                }
+            }
+        },
+    )
+    results[mat] = import_recording(mat, "Reversal", AnalysisMetadata("A", True), mat_task="prl")
+    tables = build_analysis(plan(conditions=("A",)), results, list(results))
+    medpc = pool(tables, MEDPC_RATE)
+    matlab = pool(tables, MAT_RATE)
+    assert (medpc["sum_numerator"], medpc["sum_denominator"], medpc["valid_animal_n"]) == (
+        2,
+        60,
+        1,
+    )
+    assert (matlab["sum_numerator"], matlab["sum_denominator"], matlab["valid_animal_n"]) == (
+        2,
+        180,
+        1,
+    )
+    assert (medpc["pooled_value"], matlab["pooled_value"]) == pytest.approx((2, 2 / 3))
+    for subject, rate in (("001", MEDPC_RATE), ("002", MAT_RATE)):
+        row = comparison(tables, subject, rate)
+        assert row['["A", "Reversal"]'] is None
+        evidence = json.loads(row["cell_evidence_json"])['["A", "Reversal"]']
+        assert evidence["reasons"] == ["Rate definition does not apply to this source format."]
+
+
+def test_mat_only_has_only_mat_rate_and_no_synthetic_individual_rows(tmp_path):
+    from scipy.io import savemat
+
+    from trial_cruncher.prl_metrics import MAT_RATE
+    from trial_cruncher.processing import import_recording
+
+    mat = tmp_path / "001_test.mat"
+    savemat(
+        mat,
+        {
+            "data": {
+                "epocs": {
+                    "CL1_": {"onset": [225.0]},
+                    "IL1_": {"onset": [100.0]},
+                    "Pe1_": {"onset": [225.0]},
+                    "St1_": {"onset": [50.0]},
+                }
+            }
+        },
+    )
+    result = import_recording(mat, "Reversal", AnalysisMetadata("A", True), mat_task="prl")
+    tables = build_analysis(plan(conditions=("A",)), {mat: result}, [mat])
+    for table in tables.values():
+        if "metric" in table.columns:
+            assert MEDPC_RATE not in table["metric"].tolist()
+            assert MAT_RATE in table["metric"].tolist()

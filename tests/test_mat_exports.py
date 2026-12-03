@@ -380,3 +380,62 @@ def test_mat_alias_assignments_stay_with_selected_recording(recording, tmp_path)
     with (folder / "metadata.csv").open(newline="", encoding="utf-8") as stream:
         (row,) = csv.DictReader(stream)
     assert (row["Phase"], row["Treatment"], row["Data row"]) == ("Reversal", "Vehicle", "2")
+
+
+@pytest.mark.parametrize("profile", ["compact", "detailed"])
+@pytest.mark.parametrize("export_format", ["csv", "xlsx"])
+def test_mixed_mat_prl_rate_export_has_truthful_provenance(
+    phase_input, tmp_path, profile, export_format
+):
+    from trial_cruncher.prl_metrics import MAT_RATE
+
+    source = tmp_path / "M17_session.mat"
+    savemat(
+        source,
+        {
+            "data": {
+                "epocs": {
+                    "CL1_": {"onset": [10.0, 20.0]},
+                    "IL1_": {"onset": [30.0]},
+                    "Pe1_": {"onset": [10.0, 20.0]},
+                    "St1_": {"onset": [5.0]},
+                }
+            }
+        },
+    )
+    medpc = phase_input((1, 7))
+    mat_result = import_recording(source, "Reversal", mat_task="prl")
+    medpc_result = import_medpc_file(medpc, "Reversal")
+    folder = export_import_results(
+        {source: mat_result, medpc: medpc_result},
+        [source, medpc],
+        tmp_path,
+        export_format,
+        profile=profile,
+    )
+    manifest = json.loads((folder / "manifest.json").read_text())
+    declared = {m["name"] for m in manifest["configuration"]["metrics"]}
+    assert {MAT_RATE, "prl.medpc_trials_per_minute"} <= declared
+    info = manifest["configuration"]["mat_recording"]
+    assert info["trials_per_minute"]["name"] == MAT_RATE
+    assert "first cue" in info["trials_per_minute"]["formula"]
+    assert "user-selected PRL" in info["behavioral_metrics"]
+    metric = next(m for m in mat_result.summary.metrics if m.name == MAT_RATE)
+    assert metric.value == pytest.approx(6.0)
+    assert info["trials_per_minute"]["definition_version"] == metric.definition_version
+    if export_format == "csv":
+        table = "data.csv" if profile == "compact" else "sessions.csv"
+        with (folder / table).open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+    else:
+        workbook = load_workbook(folder / "results.xlsx", read_only=True, data_only=True)
+        table = workbook["Data" if profile == "compact" else "Sessions"].values
+        headers, *values = table
+        rows = [dict(zip(headers, row, strict=True)) for row in values]
+        workbook.close()
+    row = next(r for r in rows if r["Source file"] == str(source.resolve()))
+    assert float(row["Trials/min"]) == pytest.approx(6.0)
+    if profile == "detailed":
+        rate = next(m for m in json.loads(row["metric_results_json"]) if m["name"] == MAT_RATE)
+        assert rate["value"] == pytest.approx(6.0)
+        assert json.loads(row["metadata_json"])["mat_first_cue_s"] == 5.0
