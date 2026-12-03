@@ -90,7 +90,11 @@ def compact_metadata(
                 else result.mat_recording.recording_date
                 if result and result.mat_recording
                 else None,
-                raw["headers"].get("MSN") if raw else None,
+                raw["headers"].get("MSN")
+                if raw
+                else session.metadata.get("program")
+                if session
+                else None,
                 item["source_sha256"],
                 "\n".join(item["warnings"]),
                 item["error"],
@@ -154,11 +158,13 @@ def mat_inventory(inputs: list[dict]) -> pd.DataFrame:
 
 
 def compact_trials(results: Mapping[Path, ImportResult], paths: Sequence[Path]) -> pd.DataFrame:
-    """One row per recorded Med-PC choice. MATLAB recordings have no decoded trials."""
+    """One row per recorded choice. Unselected and FR MATLAB files have no trials."""
     trials = []
     for path in paths:
         result = results.get(path)
-        if not result or not result.session or result.error or result.mat_recording is not None:
+        if not result or not result.session or result.error:
+            continue
+        if result.mat_recording is not None and result.session.metadata.get("mat_task") != "prl":
             continue
         values = data_values(result)
         source = str(exported_mat_source(path, result))

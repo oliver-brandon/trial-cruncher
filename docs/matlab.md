@@ -8,12 +8,13 @@ MATLAB and Med-PC files. Select the MATLAB row in **Review → Sessions** and ch
 and browse its onset, offset, or data array. The session details identify the source,
 its hash, and available recording metadata.
 
-The MAT reader exposes the recorded event arrays. An event store name does not by
-itself establish an animal, choice, reward, omission, or trial. Behavioral metrics,
-including MAT-derived trials per minute, are unavailable for this input. The filename
-and block name are retained as source information rather than used to invent an
-animal ID. Phase and treatment are manual assignments. The confirmed Med-PC PRL
-rules apply to supported Med-PC recordings, and do not assign meanings to MAT stores.
+The MAT reader exposes the recorded event arrays. Store names are not used to guess
+whether the session was PRL or FR. On the Import tab, choose **MATLAB task** before
+import: **PRL** or **FR**. The file does not contain that choice. FR is not supported
+yet: the recording still imports, PRL metrics stay blank, and the review, quality
+status, and Metadata reasons say that FR is not supported yet. Leaving the task
+unset also leaves PRL metrics blank and asks you to choose. Phase and treatment
+remain manual assignments.
 
 Import warnings for a readable file are kept with the session. They appear in
 **Review → Warnings and checks** (and in the session summary when any are present),
@@ -21,9 +22,10 @@ in the overview **Warnings** column, tooltips, and search text, and in export
 metadata: the manifest input `warnings`, `sessions.csv` `warnings_json`, the compact
 **Metadata** Warnings column, and the Excel **Quality** `warnings_json` field. The
 same messages are stored on the recording inventory (`warnings` in the inspect JSON
-and in `mat_recording`). The overview quality for a successful MATLAB import stays
-**MAT events**. Sessions with import warnings also appear under **Warnings** and
-**Needs attention**.
+and in `mat_recording`). Until a task is chosen, overview quality is **Choose task**.
+FR imports use **FR not supported**. A MATLAB PRL import uses the same quality labels
+as Med-PC: **Available**, **Warnings**, **Withheld**, or **Unavailable metrics**.
+Sessions with import warnings also appear under **Warnings** and **Needs attention**.
 
 ## Supported file and fields
 
@@ -94,12 +96,61 @@ per-store array counts and data shape, and any import warnings. It returns exit
 code 0 on success and 1 on a read or format failure. Warnings do not change the
 exit code. It does not calculate behavioral metrics or print the array values.
 
+## PRL behavior
+
+Choose **MATLAB task: PRL**, then import. Each file is one session. The mapping
+below is the one confirmed for these TDT stores. It is not inferred from the file,
+and it is not applied when the task is FR or unset.
+
+| Store | Meaning |
+|---|---|
+| `CL1_` or `CL1` | Correct lever-press timestamps (`onset`) |
+| `IL1_` or `IL1` | Incorrect lever-press timestamps (`onset`) |
+| `Pe1_` or `Pe1` | Reward timestamps (`onset`) |
+
+TDTbin2mat usually names a 4-character store with the trailing underscore (`CL1_`).
+The bare name is used only when the underscored store is absent. If both forms are
+present, that store is ambiguous and PRL metrics are withheld.
+
+Presses from `CL1` and `IL1` are merged in time order. That sequence is the trials.
+There are no missed-response omissions: every trial is a press. A press is rewarded
+when a `Pe1` onset coincides with it. A press with no coincident `Pe1` is an
+unrewarded omission, because reward is probabilistic.
+
+The repository fixtures do not show a systematic delay between a press and `Pe1`.
+Coincidence is an exact timestamp match, plus an absolute tolerance of `1e-9`
+seconds (`PE1_MATCH_ATOL_S`) so floating-point rounding of a seconds-scale value
+still counts as the same instant. That tolerance is not a behavioral window. A
+`Pe1` within the tolerance of more than one press, or two presses of opposite
+correctness within the tolerance of each other, makes the sequence ambiguous and
+withholds the metrics. A `Pe1` that matches no press is kept as a warning and does
+not reward a press.
+
+Task duration is the latest finite timestamp in `CL1` or `IL1`, not the span from
+the first press and not Med-PC `S`. Subject ID is the selected filename text before
+the first underscore (`M17_day2_block.mat` → `M17`). A filename with no underscore
+uses the whole stem. A name with nothing before the underscore leaves the subject
+missing and warns. A missing `CL1`, `IL1`, or `Pe1` store, or a non-finite onset,
+warns by name and withholds PRL metrics. An empty onset vector is a present store
+with zero events, not a missing store.
+
+The mapped presses are choice events with the same `correct` and `rewarded`
+attributes as Med-PC. Proportion correct, perseverative and regressive errors,
+win-stay and lose-shift, trials to the first three consecutive correct choices, and
+trials per minute are the existing PRL calculations. Trials/min is `60 × presses /
+duration`. Compact Data, Trials, and Metadata use the same columns and encodings as
+Med-PC: Choice is 1 or 0, Outcome is 1 for rewarded and 0 for unrewarded, with ID
+and Source file. Detailed session, choice, and phase tables use those columns too.
+Assign a phase before the phase metrics are calculated; session counts and
+trials/min do not require a phase.
+
 ## Exports and projects
 
 The default Data table always includes a Source file column, including Med-PC-only
-batches, so every row can be traced to its recording. Unavailable behavioral values
-remain blank and their reasons appear in Metadata. The default export does not add
-a MATLAB inventory.
+batches, so every row can be traced to its recording. A MATLAB PRL session fills
+the same Data and Trials columns as Med-PC. FR, an unselected task, and a withheld
+PRL session leave those values blank, and Metadata gives the reason. The default
+export does not add a MATLAB inventory.
 
 **Detailed exports** add the store inventory as `mat_event_stores.csv` or **MAT event
 stores**, plus the raw array values as `mat_arrays.csv` or **MAT arrays**. This
@@ -113,8 +164,8 @@ be reconstructed from its linear order. Detailed Excel export enforces the works
 row limit and directs larger arrays to CSV.
 
 Save a project to retain each recording's path, source hash, manual phase,
-treatment, and inclusion settings. Opening a project restores the setup and requires
-re-import. **Check sources** and both export formats verify source hashes, with
+treatment, inclusion settings, and the selected MATLAB task. Opening a project
+restores the setup and requires re-import. **Check sources** and both export formats verify source hashes, with
 changed or missing sources requiring re-import. Exports create new folders and do
 not overwrite source recordings. See [saved projects](projects.md) and
 [Excel export](excel-export.md) for the complete safeguards.

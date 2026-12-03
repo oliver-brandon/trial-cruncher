@@ -344,7 +344,7 @@ def test_live_sort_filter_cancellation_and_reimport_clear_stale_values(
         wait_until(app, lambda: window._import_worker is None)
         assert shown(window.overview, second, 6) == "10"
 
-        def controlled(path, phase=None, metadata=None):
+        def controlled(path, phase=None, metadata=None, mat_task=None):
             entered.set()
             assert release.wait(5)
             return import_medpc_file(path, phase, metadata)

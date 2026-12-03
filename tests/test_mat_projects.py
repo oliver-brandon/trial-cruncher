@@ -16,7 +16,7 @@ def test_mat_primary_project_round_trip_and_changed_source(tmp_path):
         project, [source], {source: "Reversal"}, {}, extensions=[".mat"], recursive=False
     )
     loaded = load_project(project)
-    assert json.loads(project.read_text())["schema_version"] == "4"
+    assert json.loads(project.read_text())["schema_version"] == "5"
     assert loaded.project == saved.project
     assert loaded.project.sources[0].path == source
     assert loaded.project.sources[0].phase == "Reversal"

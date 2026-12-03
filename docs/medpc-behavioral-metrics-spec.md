@@ -81,7 +81,9 @@ rewrite, repair, or reorder the source file.
 Within a fixed two-lever contingency, equal correctness classifications mean the
 same lever and unequal classifications mean the other lever. Do not use that
 equivalence across a reversal. Reward means **Med-PC program-encoded reward outcome**.
-Do not introduce MAT `Pe1_` matching or treat a missing outcome as nonreward.
+Do not apply MAT `Pe1` matching inside this Med-PC decoder, and do not treat a missing
+Med-PC outcome as nonreward. MATLAB PRL reward matching is a separate, user-selected
+path documented in [MATLAB recordings](matlab.md).
 
 Keep missing Subject/session identifiers visible with warnings and source provenance.
 A technical source-record key may identify the file in tables, but must be labeled

@@ -40,7 +40,7 @@ View filters are cleared on load and are not stored in the project.
 | Field | Meaning |
 |---|---|
 | `format` | Exact marker `trial-cruncher-project` |
-| `schema_version` | Project schema `4`, independent of export schemas |
+| `schema_version` | Project schema `5`, independent of export schemas |
 | `application_version` | Application version that wrote the project |
 | `saved_at_utc` | Save timestamp with time zone |
 | `analysis_configuration` | Reader/normalizer versions, storage policy, session and phase definition sets/versions/policies, and the confirmed phase protocol profile |
@@ -51,6 +51,7 @@ View filters are cleared on load and are not stored in the project.
 | `sources[].sha256` | Reference content fingerprint, or null when no readable reference has been recorded |
 | `analysis_plan` | Optional animal comparison design, conditions, and phases |
 | `analysis_sorts` | Per-table lists of sort columns and directions, in priority order |
+| `mat_task` | MATLAB task selected for the batch: `prl`, `fr`, or null. Not inferred from the file |
 | `sources[].analysis_metadata` | Versioned manual treatment, inclusion flag, and reason |
 
 The phase protocol profile preserves its configuration version, owner-confirmation

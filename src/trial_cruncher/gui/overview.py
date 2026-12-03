@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
+from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
 from trial_cruncher.models import MetricResult
 from trial_cruncher.prl_metrics import METRIC_LABELS
 from trial_cruncher.processing import ImportResult
@@ -45,7 +46,16 @@ HEADERS = (
 )
 METRIC_NAMES = tuple(METRIC_LABELS)
 ATTENTION_STATES = frozenset(
-    {"Warnings", "Withheld", "Unavailable metrics", "Failed", "Not imported", "Re-import required"}
+    {
+        "Warnings",
+        "Withheld",
+        "Unavailable metrics",
+        "Failed",
+        "Not imported",
+        "Re-import required",
+        "Choose task",
+        "FR not supported",
+    }
 )
 
 
@@ -91,7 +101,11 @@ class OverviewRow:
         if self.result.error or self.result.session is None:
             return "Failed"
         if self.result.mat_recording is not None:
-            return "MAT events"
+            task = self.result.session.metadata.get("mat_task") if self.result.session else None
+            if task == "fr":
+                return "FR not supported"
+            if task != "prl":
+                return "Choose task"
         if self.withheld:
             return "Withheld"
         if self.result.summary is None or any(m.value is None for m in self.result.summary.metrics):
@@ -180,8 +194,14 @@ class OverviewRow:
             lines.append("Original source date text; sorted as text, not a guessed calendar date.")
         elif column == 5 and self.value(column) is None:
             lines.append("Task duration is unavailable.")
-        if self.result and self.result.mat_recording and 5 <= column <= 13:
-            lines.append("Behavioral metrics are unavailable for this MAT recording.")
+        if (
+            self.result
+            and self.result.mat_recording
+            and 5 <= column <= 13
+            and self.result.summary is None
+        ):
+            task = self.result.session.metadata.get("mat_task") if self.result.session else None
+            lines.append(FR_UNSUPPORTED if task == "fr" else CHOOSE_TASK)
         lines += list(self.warnings)
         return "\n".join(lines)
 
@@ -338,7 +358,11 @@ class OverviewProxy(BatchSortProxy):
             if self.quality == "Needs attention":
                 if category not in ATTENTION_STATES and not entry.warnings:
                     return False
-            elif self.quality == "Warnings" and category == "MAT events":
+            elif self.quality == "Warnings" and category in {
+                "Choose task",
+                "FR not supported",
+                "MAT events",
+            }:
                 if not entry.warnings:
                     return False
             elif category != self.quality:
@@ -370,7 +394,8 @@ class BatchOverview(QWidget):
                 "All statuses",
                 "Needs attention",
                 "Available",
-                "MAT events",
+                "Choose task",
+                "FR not supported",
                 "Warnings",
                 "Withheld",
                 "Unavailable metrics",

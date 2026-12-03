@@ -163,11 +163,14 @@ sessions needing attention. Click a Med-PC row to review it below:
 - **Warnings and checks:** per-file problems and saved-count comparisons.
 - **Source text:** the read-only original decoded export text.
 
-For a MAT row, the inspector shows **MAT events**, session details, analysis metadata,
-and warnings. Select a store and array to inspect raw values in pages. MAT subject ID,
-choice, reward, and behavioral metrics remain unavailable. See [MATLAB recording support](docs/matlab.md).
+Choose **MATLAB task** on the Import tab before importing `.mat` files. The file does
+not record PRL or FR. PRL maps `CL1`, `IL1`, and `Pe1` onto the same choice metrics
+as Med-PC. FR shows a not-supported message and does not calculate those metrics.
+The inspector still shows **MAT events**, session details, analysis metadata, and
+warnings. See [MATLAB recording support](docs/matlab.md).
 
-Quality distinguishes Available, MAT events, Warnings, Withheld, Unavailable metrics, Failed,
+Quality distinguishes Available, Choose task, FR not supported, Warnings, Withheld,
+Unavailable metrics, Failed,
 and unimported/pending files. Missing values remain **Unavailable**, withheld metrics
 say **Withheld**, and real zeroes stay numeric. A failed file does not stop other imports.
 See [batch overview](docs/batch-overview.md) for status meanings and sorting rules.
@@ -199,7 +202,8 @@ Data contains ID, Phase, Treatment, proportion correct, perseverative and regres
 errors, adjusted regressive proportion, four win-stay/lose-shift probabilities, trials
 to criterion, and trials per minute. Proportion correct is a fraction from 0 to 1.
 Trials to criterion is the ordinal of the choice completing three consecutive correct
-choices. Trials/min is the whole-session Med-PC rate using recorded choices and S.
+choices. Trials/min is 60 × recorded choices / task duration. Med-PC duration is S.
+MATLAB PRL duration is the latest lever-press timestamp.
 
 The default CSV export contains `data.csv`, `trials.csv`, `metadata.csv`, and
 `manifest.json`. The Excel export contains `results.xlsx` (sheets **Data**, **Trials**,

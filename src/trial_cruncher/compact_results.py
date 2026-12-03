@@ -18,7 +18,10 @@ INCLUSION_REASON = "Inclusion reason"
 TRIALS_TO_CRITERION = "Trials to criterion"
 
 COLUMN_GUIDE = {
-    "ID": "Subject ID recorded in the source file.",
+    "ID": (
+        "Subject ID. Med-PC uses the Subject header. "
+        "MATLAB PRL uses the filename text before the first underscore."
+    ),
     "Phase": "Phase assigned when imported.",
     "Treatment": "Manually assigned condition or treatment.",
     "Proportion correct": "Correct recorded choices divided by recorded choices.",
@@ -32,7 +35,10 @@ COLUMN_GUIDE = {
     "Trials to criterion": (
         "Trial number completing the first run of three consecutive correct choices."
     ),
-    "Trials/min": "Whole-session Med-PC rate: 60 × recorded choices / task duration S (seconds).",
+    "Trials/min": (
+        "Whole-session rate: 60 × recorded choices / task duration in seconds. "
+        "Med-PC duration is S. MATLAB PRL duration is the latest lever-press timestamp."
+    ),
 }
 DATA_COLUMNS = tuple(COLUMN_GUIDE)
 # Same header on every batch. File type never inserts or drops it.
@@ -104,11 +110,17 @@ def data_values(result: ImportResult) -> tuple[Cell, ...]:
 
 def data_reasons(result: ImportResult) -> dict[str, str]:
     """Explain unavailable values independently for each displayed column."""
-    if result.mat_recording is not None:
-        return dict.fromkeys(
-            (*_METRIC_NAMES, "Trials to criterion"),
-            "Raw TDT events are available. Behavioral choices and outcomes have not been mapped.",
-        )
+    from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
+
+    task = result.session.metadata.get("mat_task") if result.session else None
+    if result.mat_recording is not None and result.summary is None and result.phase_summary is None:
+        if task == "fr":
+            message = FR_UNSUPPORTED
+        elif task == "prl":
+            message = "MATLAB PRL metrics are unavailable; re-import the recording."
+        else:
+            message = CHOOSE_TASK
+        return dict.fromkeys((*_METRIC_NAMES, TRIALS_TO_CRITERION), message)
     metrics = _metrics(result)
     reasons: dict[str, str] = {}
     for column, name in _METRIC_NAMES.items():

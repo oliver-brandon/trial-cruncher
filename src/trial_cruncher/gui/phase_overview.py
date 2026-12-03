@@ -112,6 +112,15 @@ class PhaseRow:
         if result.error or result.session is None:
             return "Failed"
         if self.phase is None:
+            task = (
+                result.session.metadata.get("mat_task")
+                if result.session and result.mat_recording is not None
+                else None
+            )
+            if task == "fr":
+                return "FR not supported"
+            if result.mat_recording is not None and task != "prl":
+                return "Choose task"
             return "Unavailable metrics"
         status = PHASE_STATES[self.phase.status]
         return "Warnings" if status == "Available" and self.source.warnings else status
@@ -427,6 +436,8 @@ class BatchPhaseOverview(QWidget):
                 "Warnings",
                 "Some metrics unavailable",
                 "Unavailable metrics",
+                "Choose task",
+                "FR not supported",
                 "Phase unassigned",
                 "Withheld",
                 "Re-import required",

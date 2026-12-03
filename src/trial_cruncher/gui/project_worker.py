@@ -34,6 +34,7 @@ class ProjectWorker(QRunnable):
         metadata: dict[Path, AnalysisMetadata] | None = None,
         analysis_plan: AnalysisPlan | None = None,
         analysis_sorts: dict[str, list[dict[str, object]]] | None = None,
+        mat_task: str | None = None,
     ) -> None:
         super().__init__()
         self.mode, self.path, self.paths = mode, path, paths
@@ -45,6 +46,7 @@ class ProjectWorker(QRunnable):
         self.metadata = dict(metadata or {})
         self.extensions, self.recursive = extensions, recursive
         self.expected_project_sha256 = expected_project_sha256
+        self.mat_task = mat_task
         self.signals = ProjectSignals()
 
     @Slot()
@@ -64,6 +66,7 @@ class ProjectWorker(QRunnable):
                     analysis_metadata=self.metadata,
                     analysis_plan=self.analysis_plan,
                     analysis_sorts=self.analysis_sorts,
+                    mat_task=self.mat_task,
                 )
             else:
                 result = check_sources(self.hashes)

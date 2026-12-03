@@ -125,6 +125,7 @@ class WebBridge(QObject):
                 "message_count": w.issue_list.count(),
                 "extensions": w.extensions.text(),
                 "recursive": w.recursive.isChecked(),
+                "mat_task": w.mat_task,
                 "workflow": w.workflow.tabText(w.workflow.currentIndex()).lower(),
                 "ui_preferences": {
                     "mode": self._settings.value("workspace/mode", "batch"),
@@ -315,6 +316,15 @@ class WebBridge(QObject):
                     actions[name](**data)
                 finally:
                     self._native_action_open = False
+            elif name == "set_mat_task":
+                if w._is_working():
+                    raise ValueError("Wait for the current operation to finish.")
+                if set(data) != {"mat_task"}:
+                    raise ValueError("Invalid MATLAB task.")
+                task = data["mat_task"]
+                if task == "":
+                    task = None
+                w.set_mat_task(task)
             elif name in ("options", "set_options"):
                 if w._is_working():
                     raise ValueError("Wait for the current operation to finish.")

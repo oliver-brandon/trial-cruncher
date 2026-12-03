@@ -228,6 +228,7 @@ def export_import_results(
         if result and result.mat_recording is not None:
             item["source_sha256"] = result.source_sha256
             item["format"] = "tdt_mat"
+            item["mat_task"] = result.session.metadata.get("mat_task") if result.session else None
             item["mat_recording"] = result.mat_recording.record()
         inputs.append(item)
     if not sessions:

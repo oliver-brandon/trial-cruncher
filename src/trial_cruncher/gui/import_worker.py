@@ -24,11 +24,14 @@ class ImportWorker(QRunnable):
         paths: tuple[Path, ...],
         phases: dict[Path, str] | None = None,
         metadata: dict[Path, AnalysisMetadata] | None = None,
+        *,
+        mat_task: str | None = None,
     ) -> None:
         super().__init__()
         self.paths = paths
         self.phases = dict(phases or {})
         self.metadata = dict(metadata or {})
+        self.mat_task = mat_task
         self.signals = ImportSignals()
         self._cancel = Event()
 
@@ -43,7 +46,12 @@ class ImportWorker(QRunnable):
                 if self._cancel.is_set():
                     break
                 try:
-                    result = import_recording(path, self.phases.get(path), self.metadata.get(path))
+                    result = import_recording(
+                        path,
+                        self.phases.get(path),
+                        self.metadata.get(path),
+                        mat_task=self.mat_task,
+                    )
                 except Exception:
                     logger.exception("Unexpected import failure", extra={"path": path})
                     result = ImportResult(

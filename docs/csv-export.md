@@ -5,8 +5,9 @@
 The default CSV export creates `data.csv`, `trials.csv`, `metadata.csv`, and
 `manifest.json`. Those three tables use the same columns for a Med-PC batch, a MATLAB
 batch, and a mixed batch. Data contains one row per successful recording and always
-ends with Source file. Trials contains one row per recorded Med-PC choice and includes
-the source file, ID, phase and treatment. MATLAB recordings have no decoded trials.
+ends with Source file. Trials contains one row per recorded choice and includes
+the source file, ID, phase and treatment. MATLAB PRL trials are included when PRL
+was selected at import. FR and unselected MATLAB files have no trial rows.
 Choice is 1 for correct and 0 for incorrect. Outcome is 1 for rewarded and 0 for
 unrewarded. Missing values stay blank.
 
@@ -17,8 +18,9 @@ when the batch has no MATLAB files. The manifest records configuration and softw
 versions. Failed and unimported inputs appear in metadata and the manifest. Filters
 and inclusion flags do not limit the export.
 
-MATLAB event stores and raw arrays are not in this export. Behavioral metrics remain
-blank for MATLAB rows. See [MATLAB recording support](matlab.md).
+MATLAB event stores and raw arrays are not in this export. MATLAB PRL metrics use
+the same columns as Med-PC. Other MATLAB rows stay blank, with the reason in
+Metadata. See [MATLAB recording support](matlab.md).
 
 Enter a folder name on the Export tab before choosing the parent folder. The default
 uses the local date and saved project name in `YYYYMMDD-trial-cruncher-export-projectname`

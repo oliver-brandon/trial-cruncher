@@ -188,12 +188,17 @@
       const nextFormat = data.source_format || "medpc";
       const changedFormat = nextFormat !== sourceFormat;
       sourceFormat = nextFormat;
-      const matTabs = ["MAT events", "Session details", "Analysis metadata", "Warnings and checks"];
+      const matTask = data.mat_task || "";
+      const inventoryTabs = ["MAT events", "Session details", "Analysis metadata", "Warnings and checks"];
+      const prlTabs = ["Trials", "Session details", "Session metrics", "Phase metrics", "Analysis metadata", "MAT events", "Warnings and checks"];
       document.querySelectorAll("#inspector-tabs [data-detail]").forEach(button => {
-        button.hidden = sourceFormat === "tdt_mat" ? !matTabs.includes(button.dataset.detail) : button.dataset.detail === "MAT events";
+        if (sourceFormat !== "tdt_mat") button.hidden = button.dataset.detail === "MAT events";
+        else button.hidden = !(matTask === "prl" ? prlTabs : inventoryTabs).includes(button.dataset.detail);
       });
-      if (changedFormat) {
-        detailTab = sourceFormat === "tdt_mat" ? "MAT events" : "Trials";
+      if (changedFormat || (sourceFormat === "tdt_mat" && matTask !== window._matTaskShown)) {
+        window._matTaskShown = sourceFormat === "tdt_mat" ? matTask : "";
+        if (sourceFormat === "tdt_mat") detailTab = matTask === "prl" ? "Trials" : "MAT events";
+        else if (changedFormat) detailTab = "Trials";
         choiceOffset = 0; matStore = ""; detailSnapshot = "";
         showDetail(); return;
       }
@@ -331,7 +336,7 @@
   window.Explorer = {
     inspect() {
       if (view === "data") {
-        detailTab = sourceFormat === "tdt_mat" ? "MAT events" : "Trials";
+        detailTab = sourceFormat === "tdt_mat" && window._matTaskShown !== "prl" ? "MAT events" : "Trials";
         choiceOffset = 0;
         showDetail();
       }

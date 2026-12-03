@@ -341,7 +341,7 @@ def test_mat_analysis_audit_explains_unavailable(recording):
     tables = build_analysis(plan, {path: result}, [path])
     (audit,) = tables["analysis_audit.csv"].to_dict("records")
     assert audit["source_sha256"] == source_sha256(path)
-    assert "MATLAB behavioral metrics are unavailable" in audit["disposition"]
+    assert "Choose PRL or FR" in audit["disposition"]
     assert tables["animal_metrics.csv"].empty
 
 

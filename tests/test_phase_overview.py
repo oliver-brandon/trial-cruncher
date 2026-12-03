@@ -286,7 +286,7 @@ def test_live_import_cancel_failure_stale_source_and_project_load(
         window.batch_tabs.setCurrentWidget(view)
         click(app, view, b)
 
-        def controlled(path, phase=None, metadata=None):
+        def controlled(path, phase=None, metadata=None, mat_task=None):
             entered.set()
             assert release.wait(5)
             return import_medpc_file(path, phase, metadata)

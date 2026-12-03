@@ -41,14 +41,14 @@ def test_mixed_batch_review_project_and_stale_mat(app, phase_input, tmp_path, mo
         assert window._source_hashes[mat] == source_sha256(mat)
         index = window.overview.model.index_for_path(mat).row()
         row = window.overview.model.row(index)
-        assert row.quality == "MAT events"
+        assert row.quality == "Choose task"
         assert row.value(2) is None
         assert row.value(3) is None
         assert row.value(4) == "2026-Jan-22"
         assert row.value(6) is None
         phase_row = window.phase_overview.model.row(index)
         assert phase_row.value(2) == "Reversal"
-        assert phase_row.status == "Unavailable metrics"
+        assert phase_row.status == "Choose task"
         assert phase_row.value(5) is None
         window.overview.select_path(mat)
         response = json.loads(bridge.batch("sessions", 0, 100))
@@ -117,7 +117,7 @@ def test_real_mat_in_webengine(app, monkeypatch):
             lambda: javascript(
                 app,
                 shell.page,
-                "document.querySelector('#batch-table tbody')?.textContent.includes('MAT events')",
+                "document.querySelector('#batch-table tbody')?.textContent.includes('Choose task')",
             ),
             timeout=20,
         )

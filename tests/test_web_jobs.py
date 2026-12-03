@@ -23,7 +23,7 @@ def test_cancel_preserves_completed_source_and_export_rechecks_it(
     entered, release = Event(), Event()
     original = import_worker.import_recording
 
-    def delayed(path, phase, annotation):
+    def delayed(path, phase, annotation, mat_task=None):
         entered.set()
         if not release.wait(timeout=15):
             raise TimeoutError("Timed out waiting for the test to request cancellation.")
