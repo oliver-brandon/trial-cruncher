@@ -8,7 +8,7 @@ This milestone supports the confirmed PRL_BO, PRL_OPTO, and PRL_OPTO_CORSTIM
 interpretations. On November 10, 2026 the owner confirmed one fixed contingency per
 file, no omissions because levers stay extended until a choice, manual phase
 assignment during import, and authorization to implement. Strict withholding remains
-in force; the MAT-derived rate stays deferred; the separately approved Med-PC rate is available.
+in force; the MAT-derived rate is specified separately; the Med-PC rate is available.
 
 ## Basis and scope
 
@@ -81,7 +81,9 @@ rewrite, repair, or reorder the source file.
 Within a fixed two-lever contingency, equal correctness classifications mean the
 same lever and unequal classifications mean the other lever. Do not use that
 equivalence across a reversal. Reward means **Med-PC program-encoded reward outcome**.
-Do not introduce MAT `Pe1_` matching or treat a missing outcome as nonreward.
+Do not apply MAT `Pe1` matching inside this Med-PC decoder, and do not treat a missing
+Med-PC outcome as nonreward. MATLAB PRL reward matching is a separate, user-selected
+path documented in [MATLAB recordings](matlab.md).
 
 Keep missing Subject/session identifiers visible with warnings and source provenance.
 A technical source-record key may identify the file in tables, but must be labeled
@@ -337,7 +339,7 @@ still be entered by the user; this verification does not supply them.
 
 No real recordings were copied into committed fixtures. These comparisons establish
 local arithmetic/provenance consistency, not general scientific validation or a
-statistical analysis of treatment effects. The MAT-derived rate remains deferred; the separate Med-PC session rate is implemented.
+statistical analysis of treatment effects. The separate MATLAB rate is described in [MATLAB recordings](matlab.md); the Med-PC session rate is implemented.
 
 Final verification on November 10, 2026: **247 tests passed**, including the
 341-sequence independent comparison inside the suite. Ruff lint and format checks,

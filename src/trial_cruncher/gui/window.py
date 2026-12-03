@@ -99,6 +99,7 @@ class MainWindow(QMainWindow):
         self.selected_files: set[Path] = set()
         self.phase_assignments: dict[Path, str] = {}
         self.metadata_assignments: dict[Path, AnalysisMetadata] = {}
+        self.mat_task: str | None = None
         self._web_analysis = False
         self._web_sort_cache = {}
         self._web_analysis_revision = 0
@@ -193,6 +194,15 @@ class MainWindow(QMainWindow):
         self.import_button = QPushButton("Import recordings")
         self.phase_button = QPushButton("Assign phases…")
         self.metadata_button = QPushButton("Session metadata…")
+        self.mat_task_box = QComboBox()
+        self.mat_task_box.setAccessibleName("MATLAB task")
+        self.mat_task_box.addItem("MATLAB task: choose…", None)
+        self.mat_task_box.addItem("MATLAB task: PRL", "prl")
+        self.mat_task_box.addItem("MATLAB task: FR", "fr")
+        self.mat_task_box.setToolTip(
+            "MATLAB files do not record whether the session was PRL or FR. "
+            "Choose a task, then import. FR is not supported yet."
+        )
         self.phase_button.setToolTip(
             "Assign phases for all files before import, including hidden rows"
         )
@@ -220,6 +230,7 @@ class MainWindow(QMainWindow):
             self.options_button,
             self.phase_button,
             self.metadata_button,
+            self.mat_task_box,
             self.import_button,
         ):
             import_bar.addWidget(button)
@@ -290,6 +301,7 @@ class MainWindow(QMainWindow):
         self.import_button.clicked.connect(self.import_selected_files)
         self.phase_button.clicked.connect(self.assign_phases)
         self.metadata_button.clicked.connect(self.assign_metadata)
+        self.mat_task_box.currentIndexChanged.connect(self._mat_task_changed)
         self.cancel_button.clicked.connect(self.cancel_import)
         self.export_button.clicked.connect(self.export_csv)
         self.excel_button.clicked.connect(self.export_excel)
@@ -506,6 +518,33 @@ class MainWindow(QMainWindow):
             "Metadata applied. All recordings remain in exports with their inclusion flags."
         )
 
+    def set_mat_task(self, task: str | None) -> None:
+        """Record the MATLAB task. Import applies it; the file does not name PRL or FR."""
+        if task not in (None, "prl", "fr"):
+            raise ValueError("MATLAB task must be PRL, FR, or unset.")
+        if self._is_working():
+            raise ValueError("Wait for the current operation to finish.")
+        index = self.mat_task_box.findData(task)
+        if index < 0:
+            raise ValueError("MATLAB task must be PRL, FR, or unset.")
+        if self.mat_task_box.currentIndex() != index:
+            self.mat_task_box.setCurrentIndex(index)
+        elif self.mat_task != task:
+            self.mat_task = task
+            self._mark_project_dirty()
+
+    def _mat_task_changed(self) -> None:
+        task = self.mat_task_box.currentData()
+        if task == self.mat_task or self._closing:
+            return
+        self.mat_task = task
+        self._mark_project_dirty()
+        label = {None: "not selected", "prl": "PRL", "fr": "FR"}[task]
+        self.statusBar().showMessage(
+            f"MATLAB task is {label}. Import recordings to apply it. "
+            "The MAT file does not record PRL or FR."
+        )
+
     @Slot()
     def import_selected_files(self) -> None:
         if self._closing or not self.selected_files or self._is_working():
@@ -517,7 +556,9 @@ class MainWindow(QMainWindow):
         self._update_project_label()
         self.overview.start_import()
         self.review_path(self._active_batch().current_path())
-        self._import_worker = ImportWorker(paths, self.phase_assignments, self.metadata_assignments)
+        self._import_worker = ImportWorker(
+            paths, self.phase_assignments, self.metadata_assignments, mat_task=self.mat_task
+        )
         self._import_worker.signals.result.connect(self._import_result)
         self._import_worker.signals.progress.connect(self._import_progress)
         self._import_worker.signals.finished.connect(self._import_finished)
@@ -791,6 +832,7 @@ class MainWindow(QMainWindow):
         self.analysis_button.setEnabled(self.import_button.isEnabled())
         self.phase_button.setEnabled(self.import_button.isEnabled())
         self.metadata_button.setEnabled(self.import_button.isEnabled())
+        self.mat_task_box.setEnabled(not busy and not self._closing)
         self.check_sources_button.setEnabled(self.import_button.isEnabled())
         self.cancel_button.setVisible(self._import_worker is not None)
         self.cancel_button.setEnabled(busy and self._import_worker is not None)
@@ -932,6 +974,7 @@ class MainWindow(QMainWindow):
                 metadata=self.metadata_assignments,
                 analysis_plan=self.analysis_plan,
                 analysis_sorts=self.analysis_sorts,
+                mat_task=self.mat_task,
             )
         )
 
@@ -977,6 +1020,11 @@ class MainWindow(QMainWindow):
                 self.issue_list.clear()
                 self.extensions.setText(", ".join(project.extensions))
                 self.recursive.setChecked(project.recursive)
+                self.mat_task = project.mat_task
+                self.mat_task_box.blockSignals(True)
+                selected = self.mat_task_box.findData(project.mat_task)
+                self.mat_task_box.setCurrentIndex(max(0, selected))
+                self.mat_task_box.blockSignals(False)
                 self.export_status.setText(
                     "Project restored. Import recordings to calculate and review results."
                 )

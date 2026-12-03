@@ -203,9 +203,13 @@ def calculate_prl_summaries(
         )
         for i, (name, value) in enumerate(zip(METRIC_LABELS, values, strict=True))
     )
+    raw = session.metadata.get("raw_medpc") or session.metadata.get("raw_mat") or {}
+    source_sha = raw.get("source_sha256") if isinstance(raw, dict) else None
+    if not isinstance(source_sha, str) or not source_sha:
+        raise ValueError("Source hash is missing; re-import.")
     return base, PhaseSummary(
         session.source_file,
-        session.metadata["raw_medpc"]["source_sha256"],
+        source_sha,
         config,
         metrics,
         diagnostics,

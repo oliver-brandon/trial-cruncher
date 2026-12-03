@@ -5,20 +5,23 @@
 The default CSV export creates `data.csv`, `trials.csv`, `metadata.csv`, and
 `manifest.json`. Those three tables use the same columns for a Med-PC batch, a MATLAB
 batch, and a mixed batch. Data contains one row per successful recording and always
-ends with Source file. Trials contains one row per recorded Med-PC choice and includes
-the source file, ID, phase and treatment. MATLAB recordings have no decoded trials.
+ends with Source file. Trials contains one row per recorded choice and includes
+the source file, ID, phase and treatment. MATLAB PRL trials are included when PRL
+was selected at import. FR and unselected MATLAB files have no trial rows.
 Choice is 1 for correct and 0 for incorrect. Outcome is 1 for rewarded and 0 for
 unrewarded. Missing values stay blank.
 
 Metadata includes a row for each selected source with status, source hash, inclusion,
 warnings, errors, metric unavailability reasons, Format (`Med-PC` or `MATLAB (TDT)`),
-and the original row number in Data (including the header). Format is present even
-when the batch has no MATLAB files. The manifest records configuration and software
+the Pe1 window used for a MATLAB PRL session, and the original row number in Data
+(including the header). Format is present even when the batch has no MATLAB files.
+The Pe1 window column is blank except on MATLAB PRL rows. The manifest records configuration and software
 versions. Failed and unimported inputs appear in metadata and the manifest. Filters
 and inclusion flags do not limit the export.
 
-MATLAB event stores and raw arrays are not in this export. Behavioral metrics remain
-blank for MATLAB rows. See [MATLAB recording support](matlab.md).
+MATLAB event stores and raw arrays are not in this export. MATLAB PRL metrics use
+the same columns as Med-PC. Other MATLAB rows stay blank, with the reason in
+Metadata. See [MATLAB recording support](matlab.md).
 
 Enter a folder name on the Export tab before choosing the parent folder. The default
 uses the local date and saved project name in `YYYYMMDD-trial-cruncher-export-projectname`
@@ -257,7 +260,8 @@ Known zero denominators retain zero and an undefined flag, while withheld denomi
 stay blank with a missing flag. Neither becomes a fabricated zero probability.
 The phase table does not invent a phase-specific rate. The whole-session Med-PC
 rate is `Trials/min` on Sessions. Schema 9 does not copy it into Phase metrics.
-The separate MAT rate remains deferred. See the
+The separately defined MATLAB rate uses the cue-to-last-choice duration described in
+[MATLAB recordings](matlab.md). See the
 [phase specification](medpc-behavioral-metrics-spec.md) for formulas and examples.
 
 Schema 4 replaces percentage columns with `prl.proportion_correct` and

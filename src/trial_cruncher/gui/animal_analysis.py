@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 from trial_cruncher.aggregation import SHEETS, AnalysisPlan, build_analysis
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.phase_metrics import METRIC_LABELS as PHASE_LABELS
-from trial_cruncher.prl_metrics import METRIC_LABELS as SESSION_LABELS
+from trial_cruncher.prl_metrics import SESSION_METRIC_LABELS as SESSION_LABELS
 from trial_cruncher.processing import ImportResult
 from trial_cruncher.source_tracking import SourcesChangedError
 

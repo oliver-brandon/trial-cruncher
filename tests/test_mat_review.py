@@ -113,11 +113,11 @@ def test_best_effort_warnings_surface_in_review_and_overview(app, tmp_path):
         assert "data.epocs.bad" in section["content"]
         assert "Expected text in data.info.date" in section["content"]
         row = window.overview.model.row(0)
-        assert row.quality == "MAT events"
+        assert row.quality == "Choose task"
         assert row.value(12) == len(result.session.warnings)
         assert "data.epocs.bad" in row.tooltip(12)
         assert "data.epocs.bad" in row.search_text
-        for status in ("MAT events", "Warnings", "Needs attention"):
+        for status in ("Choose task", "Warnings", "Needs attention"):
             window.overview.quality.setCurrentText(status)
             assert window.overview.proxy.rowCount() == 1
         for status in ("Warnings", "Needs attention"):
@@ -129,7 +129,7 @@ def test_best_effort_warnings_surface_in_review_and_overview(app, tmp_path):
         window.overview.set_files((source, clean), {source: result, clean: clean_result})
         window.overview.quality.setCurrentText("Warnings")
         assert window.overview.proxy.rowCount() == 1
-        window.overview.quality.setCurrentText("MAT events")
+        window.overview.quality.setCurrentText("Choose task")
         assert window.overview.proxy.rowCount() == 2
         window.phase_overview.status_filter.setCurrentText("Warnings")
         assert window.phase_overview.proxy.rowCount() == 1

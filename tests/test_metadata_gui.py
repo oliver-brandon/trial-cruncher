@@ -192,7 +192,7 @@ def test_worker_freezes_metadata_and_retains_it_for_failures_and_stale_sources(
     entered, release = Event(), Event()
     real_import = import_medpc_file
 
-    def controlled(path, phase=None, metadata=None):
+    def controlled(path, phase=None, metadata=None, mat_task=None):
         assert QThread.currentThread() != app.thread()
         if path == a:
             entered.set()

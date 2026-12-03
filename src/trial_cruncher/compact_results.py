@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 
 from trial_cruncher.models import MetricResult, Session
+from trial_cruncher.prl_metrics import MAT_RATE, MEDPC_RATE
 from trial_cruncher.processing import ImportResult
 
 type Cell = str | int | float | None
@@ -18,7 +19,10 @@ INCLUSION_REASON = "Inclusion reason"
 TRIALS_TO_CRITERION = "Trials to criterion"
 
 COLUMN_GUIDE = {
-    "ID": "Subject ID recorded in the source file.",
+    "ID": (
+        "Subject ID. Med-PC uses the Subject header. "
+        "MATLAB PRL uses the filename text before the first underscore."
+    ),
     "Phase": "Phase assigned when imported.",
     "Treatment": "Manually assigned condition or treatment.",
     "Proportion correct": "Correct recorded choices divided by recorded choices.",
@@ -32,7 +36,10 @@ COLUMN_GUIDE = {
     "Trials to criterion": (
         "Trial number completing the first run of three consecutive correct choices."
     ),
-    "Trials/min": "Whole-session Med-PC rate: 60 × recorded choices / task duration S (seconds).",
+    "Trials/min": (
+        "Whole-session rate: 60 × recorded choices / task duration in seconds. "
+        "Med-PC duration is S. MATLAB duration is last press minus first cue plus 5 seconds."
+    ),
 }
 DATA_COLUMNS = tuple(COLUMN_GUIDE)
 # Same header on every batch. File type never inserts or drops it.
@@ -48,11 +55,12 @@ _METRIC_NAMES = {
     "Lose-shift correct": "prl.phase.lose_shift_correct",
     "Win-stay incorrect": "prl.phase.win_stay_incorrect",
     "Lose-shift incorrect": "prl.phase.lose_shift_incorrect",
-    "Trials/min": "prl.medpc_trials_per_minute",
+    "Trials/min": MEDPC_RATE,
 }
 # Compact display names for detailed columns that repeat a Data-sheet fact.
 # Phase proportion correct is a different fact and keeps its metric ID.
 METRIC_EXPORT_COLUMNS = {metric: column for column, metric in _METRIC_NAMES.items()}
+METRIC_EXPORT_COLUMNS[MAT_RATE] = "Trials/min"
 EXPORT_COLUMN_NAMES = {
     "source_file": SOURCE_FILE,
     "subject_id": SUBJECT,
@@ -97,6 +105,8 @@ def data_values(result: ImportResult) -> tuple[Cell, ...]:
         "Trials to criterion": phase.diagnostics.criterion_choice_ordinal if phase else None,
     }
     for column, name in _METRIC_NAMES.items():
+        if column == "Trials/min" and result.mat_recording is not None:
+            name = MAT_RATE
         metric = metrics.get(name)
         values[column] = metric.value if metric else None
     return tuple(values[column] for column in DATA_COLUMNS)
@@ -104,14 +114,22 @@ def data_values(result: ImportResult) -> tuple[Cell, ...]:
 
 def data_reasons(result: ImportResult) -> dict[str, str]:
     """Explain unavailable values independently for each displayed column."""
-    if result.mat_recording is not None:
-        return dict.fromkeys(
-            (*_METRIC_NAMES, "Trials to criterion"),
-            "Raw TDT events are available. Behavioral choices and outcomes have not been mapped.",
-        )
+    from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
+
+    task = result.session.metadata.get("mat_task") if result.session else None
+    if result.mat_recording is not None and result.summary is None and result.phase_summary is None:
+        if task == "fr":
+            message = FR_UNSUPPORTED
+        elif task == "prl":
+            message = "MATLAB PRL metrics are unavailable; re-import the recording."
+        else:
+            message = CHOOSE_TASK
+        return dict.fromkeys((*_METRIC_NAMES, TRIALS_TO_CRITERION), message)
     metrics = _metrics(result)
     reasons: dict[str, str] = {}
     for column, name in _METRIC_NAMES.items():
+        if column == "Trials/min" and result.mat_recording is not None:
+            name = MAT_RATE
         metric = metrics.get(name)
         if metric is None:
             reasons[column] = result.error or "Metric unavailable; import the recording."

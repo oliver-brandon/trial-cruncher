@@ -5,16 +5,17 @@
 The default Excel export creates `results.xlsx` and `manifest.json`. The workbook
 has three sheets, in this order, for every batch: **Data**, **Trials**, and
 **Metadata**. **Data** contains one row per successful recording and always includes
-Source file. **Trials** contains one row per recorded Med-PC choice, with the subject
+Source file. **Trials** contains one row per recorded choice, with the subject
 in ID. Choice is 1 for correct and 0 for incorrect. Outcome is 1 for rewarded and 0
-for unrewarded. Missing values stay blank. MATLAB recordings contribute Data and
-Metadata rows and no trial rows.
+for unrewarded. Missing values stay blank. MATLAB PRL sessions contribute trial rows.
+FR and unselected MATLAB files contribute Data and Metadata rows and no trial rows.
 
 **Metadata** records source hashes, inclusion, warnings, failures, metric
-unavailability reasons, Format, and a column guide. Its Data row refers to the
+unavailability reasons, Format, the MATLAB PRL Pe1 window, and a column guide. Its Data row refers to the
 original exported layout. The companion manifest records configurations and versions.
-Filters and inclusion flags do not limit the export. Behavioral metrics remain blank
-for MATLAB rows. See [MATLAB recording support](matlab.md).
+Filters and inclusion flags do not limit the export. MATLAB PRL metrics use the same
+columns as Med-PC. Other MATLAB rows stay blank, with the reason in Metadata. See
+[MATLAB recording support](matlab.md).
 
 Enter a folder name on the Export tab before choosing the parent folder. The default
 uses the local date and saved project name in `YYYYMMDD-trial-cruncher-export-projectname`

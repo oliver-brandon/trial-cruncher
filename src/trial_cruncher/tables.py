@@ -249,9 +249,10 @@ def build_phase_table(
 ) -> pd.DataFrame:
     rows = []
     for session in sessions:
-        if session.metadata.get("format") == "tdt_mat":
+        phase = phases.get(session.source_file)
+        summary = summaries.get(session.source_file)
+        if phase is None or summary is None:
             continue
-        phase = phases[session.source_file]
         diagnostic = phase.diagnostics
         evidence = {
             key: value for key, value in asdict(diagnostic).items() if key != "adjusted_regressive"
@@ -267,9 +268,14 @@ def build_phase_table(
             "configuration_sha256": phase.config.sha256,
             "configuration_json": json_text(asdict(phase.config)),
             "omission_count": 0,
-            "omission_count_basis": "owner-confirmed no-omission protocol",
+            "omission_count_basis": (
+                "MAT PRL: no missed-response omissions; "
+                "an unrewarded press is a probabilistic reward omission"
+                if session.metadata.get("format") == "tdt_mat"
+                else "owner-confirmed no-omission protocol"
+            ),
             **evidence,
-            "session_total_choices": summaries[session.source_file].metrics[0].value,
+            "session_total_choices": summary.metrics[0].value,
             "adjusted_regressive_numerator": diagnostic.adjusted_regressive.numerator,
             "adjusted_regressive_denominator": diagnostic.adjusted_regressive.denominator,
             **{export_column(metric.name): metric.value for metric in phase.metrics},
@@ -277,10 +283,8 @@ def build_phase_table(
             "metric_reason_codes_json": json_text(
                 dict(zip(PHASE_METRIC_LABELS, phase.reason_codes, strict=True))
             ),
-            "source_diagnostics_json": json_text(
-                asdict(summaries[session.source_file].diagnostics)
-            ),
-            "choice_storage_json": json_text(session.metadata["choice_storage"]),
+            "source_diagnostics_json": json_text(asdict(summary.diagnostics)),
+            "choice_storage_json": json_text(session.metadata.get("choice_storage")),
         }
         for name, evidence in zip(STRATEGIES, phase.strategies, strict=True):
             row.update(

@@ -458,6 +458,7 @@ def test_legacy_plan_requiring_cohort_does_not_broaden(tmp_path, write_export):
     obj = json.loads(destination.read_text())
     obj["schema_version"] = "3"
     obj.pop("analysis_sorts")
+    obj.pop("mat_task")
     obj["analysis_plan"] = {
         "cohort": "A",
         "definition_version": "1",
@@ -523,6 +524,7 @@ def test_project_version_requires_matching_metadata_and_plan(tmp_path, write_exp
     if damage in ("new_metadata_in_old", "new_plan_in_old", "missing_cohort"):
         obj["schema_version"] = "3"
         obj.pop("analysis_sorts")
+        obj.pop("mat_task")
         obj["analysis_plan"] = old_plan
         if damage != "new_metadata_in_old":
             obj["sources"][0]["analysis_metadata"] = old_metadata

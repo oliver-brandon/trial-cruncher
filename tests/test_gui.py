@@ -115,7 +115,7 @@ def test_phase_worker_snapshot_cancel_and_failed_reimport(app, phase_input, monk
     second = phase_input(name="b.txt")
     entered, release = ThreadEvent(), ThreadEvent()
 
-    def controlled(path, phase=None, metadata=None):
+    def controlled(path, phase=None, metadata=None, mat_task=None):
         assert QThread.currentThread() != app.thread()
         if path == first:
             entered.set()
@@ -288,7 +288,7 @@ def test_import_stays_responsive_and_cancels_between_files(
     entered, release = ThreadEvent(), ThreadEvent()
     calls = []
 
-    def controlled_import(path, phase=None, metadata=None):
+    def controlled_import(path, phase=None, metadata=None, mat_task=None):
         assert QThread.currentThread() != app.thread()
         calls.append(path)
         entered.set()
@@ -339,7 +339,7 @@ def test_unexpected_import_error_does_not_abort_other_files(app, write_export, m
     broken = path.with_name("a-broken.txt")
     broken.write_bytes(path.read_bytes())
 
-    def fail_one(candidate, phase=None, metadata=None):
+    def fail_one(candidate, phase=None, metadata=None, mat_task=None):
         if candidate == broken:
             raise RuntimeError("Synthetic failure")
         return import_medpc_file(candidate, phase, metadata)

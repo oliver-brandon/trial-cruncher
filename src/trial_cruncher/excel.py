@@ -19,6 +19,7 @@ from trial_cruncher.aggregation import SHEETS
 from trial_cruncher.analysis_metadata import ANNOTATION_COLUMNS, analysis_metadata_from_dict
 from trial_cruncher.compact_results import SOURCE_FILE
 from trial_cruncher.exclusive_file import open_exclusive
+from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
 from trial_cruncher.tables import json_text
 
 MAX_ROWS = 1_048_576
@@ -185,7 +186,7 @@ def build_workbook(
             **analysis_metadata_from_dict(item["analysis_metadata"]).export_fields(),
         }
         quality.append({**common, "record_type": "input"})
-        if item.get("format") == "tdt_mat":
+        if item.get("format") == "tdt_mat" and item.get("mat_task") != "prl":
             quality.append(
                 {
                     **common,
@@ -193,7 +194,7 @@ def build_workbook(
                     "metric": "behavioral metrics",
                     "metric_status": "unavailable",
                     "reasons_json": json_text(
-                        ["Behavioral metrics are unavailable for MATLAB recordings."]
+                        [FR_UNSUPPORTED if item.get("mat_task") == "fr" else CHOOSE_TASK]
                     ),
                 }
             )

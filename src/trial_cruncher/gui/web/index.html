@@ -38,6 +38,13 @@
       <button data-action="file-options">File options…</button>
       <button data-action="phase">Assign phases…</button>
       <button data-action="metadata">Session metadata…</button>
+      <label>MATLAB task
+        <select id="mat-task" aria-label="MATLAB task" title="MATLAB files do not record PRL or FR. Choose a task, then import. FR is not supported yet.">
+          <option value="">Choose PRL or FR</option>
+          <option value="prl">PRL</option>
+          <option value="fr">FR (not supported yet)</option>
+        </select>
+      </label>
       <button class="primary" data-action="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3"/></svg>Import recordings</button>
     </section>
     <section class="file-options" id="file-options" hidden>

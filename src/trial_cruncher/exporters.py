@@ -24,7 +24,7 @@ from trial_cruncher.prl_metrics import (
     DEFINITION_SET,
     DEFINITION_VERSION,
     ELIGIBILITY_POLICY,
-    METRIC_LABELS,
+    MAT_RATE,
     METRIC_UNITS,
 )
 from trial_cruncher.processing import (
@@ -228,6 +228,7 @@ def export_import_results(
         if result and result.mat_recording is not None:
             item["source_sha256"] = result.source_sha256
             item["format"] = "tdt_mat"
+            item["mat_task"] = result.session.metadata.get("mat_task") if result.session else None
             item["mat_recording"] = result.mat_recording.record()
         inputs.append(item)
     if not sessions:
@@ -261,6 +262,9 @@ def export_import_results(
                 mat_recordings, max_rows=MAX_ROWS if export_format == "xlsx" else None
             )
         tables.update(derived)
+    metric_names = dict.fromkeys(
+        m.name for summary in summaries.values() if summary for m in summary.metrics
+    )
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "application_version": __version__,
@@ -286,7 +290,7 @@ def export_import_results(
                     "definition_version": DEFINITION_VERSION,
                     "unit": METRIC_UNITS[name],
                 }
-                for name in METRIC_LABELS
+                for name in metric_names
             ],
             "metric_definition_set": DEFINITION_SET,
             "metric_definition_version": DEFINITION_VERSION,
@@ -352,8 +356,24 @@ def export_import_results(
     }
     if any("mat_recording" in item for item in inputs):
         manifest["configuration"]["mat_recording"] = {
-            "event_stores": "Raw TDT event-store inventory; event meanings are not inferred",
-            "behavioral_metrics": "Unavailable for MATLAB recordings",
+            "event_stores": "Raw TDT event-store inventory, independent of task selection",
+            "behavioral_metrics": (
+                "PRL metrics are calculated for user-selected PRL recordings when eligible; "
+                "FR and unselected MATLAB tasks have no PRL metrics. Per-input task, "
+                "status and warnings are recorded in inputs and session metadata."
+            ),
+            "trials_per_minute": {
+                "name": MAT_RATE,
+                "definition_version": DEFINITION_VERSION,
+                "formula": "60 * validated recorded choices / (last choice - first cue + 5)",
+                "duration_source": (
+                    "earliest St1 cue to last deduplicated CL1/IL1 choice, plus 5 seconds"
+                ),
+                "unit": "choices/min",
+                "scope": "whole session",
+                "missing_data": "unavailable when cue, valid choice, or valid duration is missing",
+                "aggregation": "pooled separately from Med-PC trials per minute",
+            },
         }
         if profile == "detailed":
             manifest["configuration"]["mat_recording"]["arrays"] = (

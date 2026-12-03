@@ -20,8 +20,9 @@ from PySide6.QtWidgets import (
 )
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
+from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
 from trial_cruncher.models import MetricResult
-from trial_cruncher.prl_metrics import METRIC_LABELS
+from trial_cruncher.prl_metrics import METRIC_LABELS, SESSION_METRIC_LABELS
 from trial_cruncher.processing import ImportResult
 
 HEADERS = (
@@ -38,14 +39,23 @@ HEADERS = (
     "Unrewarded",
     "Proportion correct",
     "Warnings",
-    "Trials/min\n(Med-PC)",
+    "Trials/min\n(whole session)",
     "Condition / treatment",
     "Analysis inclusion",
     "Inclusion reason",
 )
 METRIC_NAMES = tuple(METRIC_LABELS)
 ATTENTION_STATES = frozenset(
-    {"Warnings", "Withheld", "Unavailable metrics", "Failed", "Not imported", "Re-import required"}
+    {
+        "Warnings",
+        "Withheld",
+        "Unavailable metrics",
+        "Failed",
+        "Not imported",
+        "Re-import required",
+        "Choose task",
+        "FR not supported",
+    }
 )
 
 
@@ -91,7 +101,11 @@ class OverviewRow:
         if self.result.error or self.result.session is None:
             return "Failed"
         if self.result.mat_recording is not None:
-            return "MAT events"
+            task = self.result.session.metadata.get("mat_task") if self.result.session else None
+            if task == "fr":
+                return "FR not supported"
+            if task != "prl":
+                return "Choose task"
         if self.withheld:
             return "Withheld"
         if self.result.summary is None or any(m.value is None for m in self.result.summary.metrics):
@@ -108,7 +122,9 @@ class OverviewRow:
 
     def metric(self, column: int) -> MetricResult | None:
         if self.result and self.result.summary:
-            name = METRIC_NAMES[6 if column == 13 else column - 6]
+            if column == 13:
+                return self.result.summary.rate
+            name = METRIC_NAMES[column - 6]
             return next((m for m in self.result.summary.metrics if m.name == name), None)
         return None
 
@@ -171,7 +187,11 @@ class OverviewRow:
         if 6 <= column <= 11 or column == 13:
             metric = self.metric(column)
             if metric:
-                lines += [METRIC_LABELS[metric.name], f"Status: {metric.status}", *metric.reasons]
+                lines += [
+                    SESSION_METRIC_LABELS[metric.name],
+                    f"Status: {metric.status}",
+                    *metric.reasons,
+                ]
         elif column == 1 and self.result and self.result.summary:
             lines += list(
                 dict.fromkeys(reason for m in self.result.summary.metrics for reason in m.reasons)
@@ -180,8 +200,14 @@ class OverviewRow:
             lines.append("Original source date text; sorted as text, not a guessed calendar date.")
         elif column == 5 and self.value(column) is None:
             lines.append("Task duration is unavailable.")
-        if self.result and self.result.mat_recording and 5 <= column <= 13:
-            lines.append("Behavioral metrics are unavailable for this MAT recording.")
+        if (
+            self.result
+            and self.result.mat_recording
+            and 5 <= column <= 13
+            and self.result.summary is None
+        ):
+            task = self.result.session.metadata.get("mat_task") if self.result.session else None
+            lines.append(FR_UNSUPPORTED if task == "fr" else CHOOSE_TASK)
         lines += list(self.warnings)
         return "\n".join(lines)
 
@@ -295,9 +321,11 @@ class OverviewModel(QAbstractTableModel):
             if role == Qt.ItemDataRole.DisplayRole:
                 return HEADERS[section]
             if role == Qt.ItemDataRole.ToolTipRole:
-                if 6 <= section <= 11 or section == 13:
+                if section == 13:
+                    return "Whole-session rate using the recording’s duration definition."
+                if 6 <= section <= 11:
                     return (
-                        METRIC_LABELS[METRIC_NAMES[6 if section == 13 else section - 6]]
+                        METRIC_LABELS[METRIC_NAMES[section - 6]]
                         + "; unavailable/withheld values sort last."
                     )
                 if section == 4:
@@ -338,7 +366,11 @@ class OverviewProxy(BatchSortProxy):
             if self.quality == "Needs attention":
                 if category not in ATTENTION_STATES and not entry.warnings:
                     return False
-            elif self.quality == "Warnings" and category == "MAT events":
+            elif self.quality == "Warnings" and category in {
+                "Choose task",
+                "FR not supported",
+                "MAT events",
+            }:
                 if not entry.warnings:
                     return False
             elif category != self.quality:
@@ -370,7 +402,8 @@ class BatchOverview(QWidget):
                 "All statuses",
                 "Needs attention",
                 "Available",
-                "MAT events",
+                "Choose task",
+                "FR not supported",
                 "Warnings",
                 "Withheld",
                 "Unavailable metrics",

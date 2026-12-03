@@ -17,8 +17,8 @@ Med-PC trials per minute = 60 * N / duration_seconds
 
 This uses the entire recorded task duration, including waiting and timeout time.
 It does not use the header clock interval, planned time limit, last choice plus five
-seconds, or MAT cues/TTL timestamps. The separately specified MAT rate remains deferred
-and must use a distinct metric ID if later implemented.
+seconds, or MAT cues/TTL timestamps. The separately specified MATLAB rate uses a distinct metric ID and is described in
+[MATLAB recordings](matlab.md).
 
 ## Eligibility and missing values
 

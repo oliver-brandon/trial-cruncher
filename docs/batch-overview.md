@@ -24,9 +24,10 @@ see its full source path. Hover over quality or metric cells for warnings,
 unavailability/withholding reasons, and import errors. Missing raw fields display
 **Unavailable**. Subject identifiers keep their original text, including leading zeroes.
 Raw headers remain visible for an unsupported program if extraction succeeded.
-Supported TDT MATLAB recordings show **MAT events** quality and their source date.
-Their behavioral metrics and subject ID are unavailable. Select a MAT row to browse
-its event stores in the inspector. See [MATLAB recording support](matlab.md).
+A MATLAB file whose task has not been chosen shows **Choose task**. FR shows
+**FR not supported**. MATLAB PRL shows the same metric quality as Med-PC, and the
+subject ID comes from the filename. Select a MAT row to browse its event stores.
+See [MATLAB recording support](matlab.md).
 
 Selection follows the full resolved source path, not the current row number or
 filename. Sorting cannot switch the reviewed source, and identically named files

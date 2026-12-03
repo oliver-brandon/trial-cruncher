@@ -18,6 +18,7 @@ from trial_cruncher.compact_results import (
     data_values,
     trial_values,
 )
+from trial_cruncher.mat_prl import pe1_window_text
 from trial_cruncher.processing import ImportResult, exported_mat_source
 from trial_cruncher.tables import json_text
 
@@ -37,6 +38,7 @@ METADATA_COLUMNS = (
     "Error",
     "Metric unavailability",
     "Format",
+    "Pe1 window",
 )
 TRIAL_COLUMNS = (SOURCE_FILE, SUBJECT, PHASE, TREATMENT, "Trial", "Choice", "Outcome")
 
@@ -90,7 +92,11 @@ def compact_metadata(
                 else result.mat_recording.recording_date
                 if result and result.mat_recording
                 else None,
-                raw["headers"].get("MSN") if raw else None,
+                raw["headers"].get("MSN")
+                if raw
+                else session.metadata.get("program")
+                if session
+                else None,
                 item["source_sha256"],
                 "\n".join(item["warnings"]),
                 item["error"],
@@ -101,6 +107,9 @@ def compact_metadata(
                 if item.get("format") == "tdt_mat"
                 else "Med-PC"
                 if item["status"] == "exported"
+                else None,
+                pe1_window_text()
+                if session and session.metadata.get("mat_task") == "prl"
                 else None,
             )
         )
@@ -154,11 +163,13 @@ def mat_inventory(inputs: list[dict]) -> pd.DataFrame:
 
 
 def compact_trials(results: Mapping[Path, ImportResult], paths: Sequence[Path]) -> pd.DataFrame:
-    """One row per recorded Med-PC choice. MATLAB recordings have no decoded trials."""
+    """One row per recorded choice. Unselected and FR MATLAB files have no trials."""
     trials = []
     for path in paths:
         result = results.get(path)
-        if not result or not result.session or result.error or result.mat_recording is not None:
+        if not result or not result.session or result.error:
+            continue
+        if result.mat_recording is not None and result.session.metadata.get("mat_task") != "prl":
             continue
         values = data_values(result)
         source = str(exported_mat_source(path, result))

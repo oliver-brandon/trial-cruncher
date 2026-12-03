@@ -374,4 +374,14 @@ def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int
         if result and result.session and result.session.metadata.get("format") == "tdt_mat"
         else "medpc"
     )
-    return {"summary": summary, "content": content, "source_format": source_format}
+    mat_task = (
+        result.session.metadata.get("mat_task")
+        if result and result.session and source_format == "tdt_mat"
+        else None
+    )
+    return {
+        "summary": summary,
+        "content": content,
+        "source_format": source_format,
+        "mat_task": mat_task,
+    }

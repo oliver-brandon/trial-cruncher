@@ -18,10 +18,11 @@ from PySide6.QtWidgets import (
 )
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
+from trial_cruncher.mat_prl import PE1_MATCH_WINDOW_S, pe1_window_text
 from trial_cruncher.models import Event
 from trial_cruncher.phase_metrics import METRIC_LABELS as PHASE_LABELS
 from trial_cruncher.phase_metrics import PhaseSummary
-from trial_cruncher.prl_metrics import DEFINITION_VERSION, METRIC_LABELS, PRLSessionSummary
+from trial_cruncher.prl_metrics import DEFINITION_VERSION, SESSION_METRIC_LABELS, PRLSessionSummary
 from trial_cruncher.processing import ImportResult
 
 
@@ -86,10 +87,11 @@ class ReviewPanel(QWidget):
         self.details = self._text_tab("Session details")
         self.metric_page = QWidget()
         metric_layout = QVBoxLayout(self.metric_page)
-        self.metric_note = QLabel(
+        self._medpc_metric_note = (
             f"Recorded-choice summaries · definition {DEFINITION_VERSION} · strict withholding.\n"
             "Proportion correct uses recorded choices, not the saved A[5] fraction."
         )
+        self.metric_note = QLabel(self._medpc_metric_note)
         self.metric_note.setWordWrap(True)
         metric_layout.addWidget(self.metric_note)
         self.metric_table = QTableWidget(0, 5)
@@ -176,6 +178,7 @@ class ReviewPanel(QWidget):
         self.warnings.clear()
         self.source.clear()
         self.choice_model.set_events(())
+        self.metric_note.setText(self._medpc_metric_note)
         self.metric_table.setRowCount(0)
         self.phase_table.setRowCount(0)
         self.phase_label.setText("No imported phase results.")
@@ -196,7 +199,7 @@ class ReviewPanel(QWidget):
             if metric.value is not None and metric.unit in ("proportion", "choices/min"):
                 value = f"{metric.value:.4f}"
             fields = (
-                METRIC_LABELS[metric.name],
+                SESSION_METRIC_LABELS[metric.name],
                 value,
                 metric.unit,
                 states[metric.status],
@@ -227,11 +230,14 @@ class ReviewPanel(QWidget):
         ]
         self.metric_diagnostics.setPlainText("\n".join(lines))
 
-    def show_phase_metrics(self, phase: PhaseSummary) -> None:
+    def show_phase_metrics(self, phase: PhaseSummary, *, note: str | None = None) -> None:
         self.phase_label.setText(
-            f"Imported phase: {phase.config.phase or 'Unassigned'} · "
-            f"definition {phase.definition_version}\n"
-            "One fixed contingency per file; no omissions (owner-confirmed protocol)."
+            note
+            or (
+                f"Imported phase: {phase.config.phase or 'Unassigned'} · "
+                f"definition {phase.definition_version}\n"
+                "One fixed contingency per file; no omissions (owner-confirmed protocol)."
+            )
         )
         self.phase_table.setRowCount(len(phase.metrics))
         for row, metric in enumerate(phase.metrics):
@@ -283,7 +289,12 @@ class ReviewPanel(QWidget):
                     f"Criterion C index (zero-based): {display(d.criterion_source_index)}",
                     f"Postcriterion choices: {display(d.postcriterion_choice_count)}",
                     f"Eligible pairs: {display(d.eligible_pair_count)}",
-                    "Omissions: 0 — protocol assertion, not measured from cues.",
+                    (
+                        "Omissions: 0 missed responses. A press with no coincident Pe1 "
+                        "is an unrewarded reward omission."
+                        if note
+                        else "Omissions: 0 — protocol assertion, not measured from cues."
+                    ),
                     f"Configuration SHA-256: {phase.config.sha256}",
                 )
             )
@@ -307,36 +318,109 @@ class ReviewPanel(QWidget):
             )
         )
 
+    def _show_mat_result(self, result: ImportResult) -> None:
+        session, mat = result.session, result.mat_recording
+        task = session.metadata.get("mat_task")
+        label = "Imported MATLAB recording"
+        if task == "prl":
+            label = "Imported MATLAB PRL session"
+        elif task == "fr":
+            label = "FR MATLAB session — not supported yet"
+        else:
+            label = "MATLAB recording — choose PRL or FR"
+        if session.warnings:
+            label += f" with {len(session.warnings)} warning(s)"
+        self.summary.setText(f"{result.source_file.name} — {label}")
+        self.show_analysis_metadata(result.source_file, result.analysis_metadata)
+        self.summary.setText(
+            self.summary.text() + f" · Analysis: {result.analysis_metadata.inclusion_status}"
+        )
+        stores = session.metadata.get("mat_stores") or {}
+        info = mat.record()
+        task_line = {
+            "prl": "PRL (selected in the import bar; the file does not record the task)",
+            "fr": "FR (selected). PRL metrics were not calculated.",
+        }.get(
+            task,
+            "Not selected. Choose PRL or FR, then import. The file does not record the task.",
+        )
+        self.details.setPlainText(
+            "\n".join(
+                (
+                    f"Source file: {result.source_file}",
+                    f"Selected filename: {session.metadata.get('subject_filename')}",
+                    f"Subject: {display(session.subject_id)}",
+                    f"MATLAB task: {task_line}",
+                    f"Block: {display(mat.block_name)}",
+                    f"Recording date: {display(mat.recording_date)}",
+                    f"UTC start time: {display(mat.utc_start_time)}",
+                    f"Imported phase: {display(result.imported_phase)}",
+                    f"Rate duration (seconds): {display(session.duration_s)}",
+                    f"First cue (TDT seconds): {display(session.metadata.get('mat_first_cue_s'))}",
+                    "Last choice (TDT seconds): "
+                    + display(session.metadata.get("mat_last_press_s")),
+                    f"Correct lever store: {display(stores.get('correct'))}",
+                    f"Incorrect lever store: {display(stores.get('incorrect'))}",
+                    f"Reward store: {display(stores.get('reward'))}",
+                    (
+                        "A press is rewarded when Pe1 falls in "
+                        f"{pe1_window_text()} "
+                        f"(constant PE1_MATCH_WINDOW_S = {PE1_MATCH_WINDOW_S}). "
+                        "Each Pe1 matches at most one press, the nearest one."
+                    ),
+                    f"SHA-256: {mat.source_sha256}",
+                    f"Reader version: {info['reader_version']}",
+                    f"Event stores: {len(mat.epocs)}",
+                    "Onsets and offsets use seconds on the TDT recording clock.",
+                )
+            )
+        )
+        self.warnings.setPlainText("\n".join(session.warnings) or "No import warnings.")
+        if task != "prl":
+            return
+        self.choice_model.set_events(session.events)
+        choice_tab = self.tabs.indexOf(self.choices)
+        self.tabs.setTabText(choice_tab, f"Decoded choices ({len(session.events)})")
+        if result.summary is not None:
+            self.metric_note.setText(
+                "MATLAB PRL uses the same recorded-choice summaries as Med-PC.\n"
+                "Trials/min uses deduplicated choices and the time from first St1 cue "
+                "to last choice, plus 5 seconds."
+            )
+            self.show_metrics(result.summary)
+            quality = result.summary.diagnostics
+            self.metric_diagnostics.setPlainText(
+                "\n".join(
+                    (
+                        "MATLAB PRL diagnostics (not substitutes for withheld totals):",
+                        f"Lever stores present: {display(quality.c_present)}",
+                        f"Presses observed: {display(quality.observed_record_count)}",
+                        f"Valid decoded presses: {display(quality.decoded_choice_count)}",
+                        f"Invalid presses: {display(quality.invalid_record_count)}",
+                        "",
+                        "Warnings:",
+                        *(result.summary.metrics[0].warnings or ("None.",)),
+                    )
+                )
+            )
+        if result.phase_summary is not None:
+            phase = result.phase_summary
+            self.show_phase_metrics(
+                phase,
+                note=(
+                    f"Imported phase: {phase.config.phase or 'Unassigned'} · "
+                    f"definition {phase.definition_version}\n"
+                    "Trials are CL1 and IL1 presses in time order. "
+                    "The criterion is three consecutive correct presses, the same rule as Med-PC."
+                ),
+            )
+
     def show_result(self, result: ImportResult) -> None:
         self.clear()
         raw, session = result.raw, result.session
         mat = result.mat_recording
         if session is not None and mat is not None and session.metadata.get("format") == "tdt_mat":
-            label = "Imported MATLAB recording"
-            if session.warnings:
-                label += f" with {len(session.warnings)} warning(s)"
-            self.summary.setText(f"{result.source_file.name} — {label}")
-            self.show_analysis_metadata(result.source_file, result.analysis_metadata)
-            self.summary.setText(
-                self.summary.text() + f" · Analysis: {result.analysis_metadata.inclusion_status}"
-            )
-            info = mat.record()
-            self.details.setPlainText(
-                "\n".join(
-                    (
-                        f"Source file: {result.source_file}",
-                        f"Block: {display(mat.block_name)}",
-                        f"Recording date: {display(mat.recording_date)}",
-                        f"UTC start time: {display(mat.utc_start_time)}",
-                        f"Imported phase: {display(result.imported_phase)}",
-                        f"SHA-256: {mat.source_sha256}",
-                        f"Reader version: {info['reader_version']}",
-                        f"Event stores: {len(mat.epocs)}",
-                        "Onsets and offsets use seconds on the TDT recording clock.",
-                    )
-                )
-            )
-            self.warnings.setPlainText("\n".join(session.warnings) or "No import warnings.")
+            self._show_mat_result(result)
             return
         lines = [f"Source file: {result.source_file}"]
         messages = []
@@ -348,6 +432,7 @@ class ReviewPanel(QWidget):
                 if session.warnings
                 else "Imported"
             )
+            self.metric_note.setText(self._medpc_metric_note)
             self.summary.setText(f"{result.source_file.name} — {state}")
             lines += [
                 "",
