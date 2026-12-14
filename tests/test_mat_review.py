@@ -1,13 +1,12 @@
 """Synthetic raw MAT stores remain independent during inspector pagination."""
 
-from types import SimpleNamespace
-
 import numpy as np
 
 from trial_cruncher.gui.web_data import detail_section
 from trial_cruncher.gui.window import MainWindow
 from trial_cruncher.matlab import MatEpoc, MatRecording
-from trial_cruncher.processing import import_recording
+from trial_cruncher.models import Session
+from trial_cruncher.processing import ImportResult, import_recording
 
 
 def test_mat_event_review_pages_raw_arrays_and_preserves_missing(app, tmp_path):
@@ -30,9 +29,10 @@ def test_mat_event_review_pages_raw_arrays_and_preserves_missing(app, tmp_path):
     window = MainWindow()
     try:
         window._reviewed_path = source
-        session = SimpleNamespace(metadata={"format": "tdt_mat"})
-        window.import_results[source] = SimpleNamespace(
-            error=None, mat_recording=recording, session=session
+        window.import_results[source] = ImportResult(
+            source,
+            mat_recording=recording,
+            session=Session(source, metadata={"format": "tdt_mat"}),
         )
         first = detail_section(window, "MAT events", 0, 2)["content"]
         later = detail_section(window, "MAT events:CL1_:onsets", 2, 2)["content"]
@@ -143,10 +143,10 @@ def test_empty_recording_still_exposes_source_metadata(app, tmp_path):
     window = MainWindow()
     try:
         window._reviewed_path = source
-        window.import_results[source] = SimpleNamespace(
-            error=None,
+        window.import_results[source] = ImportResult(
+            source,
             mat_recording=recording,
-            session=SimpleNamespace(metadata={"format": "tdt_mat"}),
+            session=Session(source, metadata={"format": "tdt_mat"}),
         )
         content = detail_section(window, "MAT events")["content"]
         assert content["available"]

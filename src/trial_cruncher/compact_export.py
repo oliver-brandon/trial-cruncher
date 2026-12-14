@@ -106,7 +106,7 @@ def compact_metadata(
                 "MATLAB (TDT)"
                 if item.get("format") == "tdt_mat"
                 else "Med-PC"
-                if item["status"] == "exported"
+                if item["status"] in ("exported", "display_only")
                 else None,
                 pe1_window_text()
                 if session and session.metadata.get("mat_task") == "prl"

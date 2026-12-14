@@ -76,6 +76,13 @@ filtering change only the GUI view; the visible/total file count states that imp
 and export use the full batch. The button is disabled until a
 successful import exists, and while discovery, import, or export is active.
 
+FR, EXT, and PR Med-PC files add `medpc_session_info.csv` (Excel sheet **Med-PC session info**).
+Each row is one labeled counter and is marked display-only. Those values are not
+columns on Sessions, Choices, Phase metrics, or the compact Data and Trials tables.
+A batch that contains only these files can be written with a detailed export. The
+compact export lists them in metadata with status `display_only` and does not give
+them a Data row.
+
 MATLAB recordings also add `mat_event_stores.csv` and `mat_arrays.csv`. The array
 table lists each field independently in one-based MATLAB column-major order. It
 stores nonfinite values as literal `NaN`, `+Inf`, and `-Inf` text.

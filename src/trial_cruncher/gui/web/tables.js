@@ -178,7 +178,8 @@
       $("batch-count").textContent = `Showing ${data.total} of ${data.batch_total ?? data.total} files. Import and export use the full batch.`;
     });
   }
-  const tabs = ["Trials", "Session details", "Session metrics", "Phase metrics", "Analysis metadata", "Decoded choices", "MAT events", "Warnings and checks", "Source text"];
+  const tabs = ["Trials", "Med-PC session info", "Session details", "Session metrics", "Phase metrics", "Analysis metadata", "Decoded choices", "MAT events", "Warnings and checks", "Source text"];
+  const displayTabs = ["Med-PC session info", "Session details", "Analysis metadata", "Warnings and checks", "Source text"];
   function showDetail() {
     const seq = ++detailRequest;
     const section = detailTab === "MAT events" && matStore ? `MAT events:${matStore}:${matVector}` : detailTab;
@@ -189,17 +190,32 @@
       const changedFormat = nextFormat !== sourceFormat;
       sourceFormat = nextFormat;
       const matTask = data.mat_task || "";
+      const medpcCards = data.medpc_cards || [];
       const inventoryTabs = ["MAT events", "Session details", "Analysis metadata", "Warnings and checks"];
       const prlTabs = ["Trials", "Session details", "Session metrics", "Phase metrics", "Analysis metadata", "MAT events", "Warnings and checks"];
       document.querySelectorAll("#inspector-tabs [data-detail]").forEach(button => {
-        if (sourceFormat !== "tdt_mat") button.hidden = button.dataset.detail === "MAT events";
-        else button.hidden = !(matTask === "prl" ? prlTabs : inventoryTabs).includes(button.dataset.detail);
+        if (sourceFormat === "medpc_display") button.hidden = !displayTabs.includes(button.dataset.detail);
+        else if (sourceFormat !== "tdt_mat") {
+          button.hidden = button.dataset.detail === "MAT events" || (button.dataset.detail === "Med-PC session info" && !medpcCards.length);
+        } else {
+          const allowed = new Set(matTask === "prl" ? prlTabs : inventoryTabs);
+          if (medpcCards.length) allowed.add("Med-PC session info");
+          button.hidden = !allowed.has(button.dataset.detail);
+        }
       });
+      let preferred = detailTab;
       if (changedFormat || (sourceFormat === "tdt_mat" && matTask !== window._matTaskShown)) {
         window._matTaskShown = sourceFormat === "tdt_mat" ? matTask : "";
-        if (sourceFormat === "tdt_mat") detailTab = matTask === "prl" ? "Trials" : "MAT events";
-        else if (changedFormat) detailTab = "Trials";
-        choiceOffset = 0; matStore = ""; detailSnapshot = "";
+        if (sourceFormat === "medpc_display") preferred = "Med-PC session info";
+        else if (sourceFormat === "tdt_mat") preferred = matTask === "prl" ? "Trials" : "MAT events";
+        else if (changedFormat) preferred = "Trials";
+      }
+      const activeButton = document.querySelector(`#inspector-tabs [data-detail="${preferred}"]`);
+      if (!activeButton || activeButton.hidden) {
+        preferred = sourceFormat === "medpc_display" ? "Med-PC session info" : sourceFormat === "tdt_mat" && matTask !== "prl" ? "MAT events" : "Trials";
+      }
+      if (preferred !== detailTab) {
+        detailTab = preferred; choiceOffset = 0; matStore = ""; detailSnapshot = "";
         showDetail(); return;
       }
       document.querySelectorAll("#inspector-tabs [data-detail]").forEach(button => {
@@ -265,6 +281,34 @@
             }
           }
         }
+      } else if (detailTab === "Med-PC session info") {
+        const cards = data.medpc_cards || [];
+        box.append(node("p", "Counters as Med-PC reported them. Shown for cross-checking only; not used in calculations or the compact export."));
+        if (!cards.length) box.append(node("p", "No Med-PC session shares this subject."));
+        const wrap = node("div", undefined, "medpc-cards");
+        for (const card of cards) {
+          const article = node("article", undefined, card.highlight ? "medpc-card paired" : "medpc-card");
+          const head = node("div", undefined, "medpc-card-head");
+          head.append(node("strong", `${card.subject || "Unknown subject"} · ${card.date || "Unknown date"}`));
+          head.append(node("span", [card.protocol, card.response, card.reward].filter(Boolean).join(" · "), "medpc-badge"));
+          article.append(head);
+          const file = node("p", card.source_file, "medpc-program");
+          file.title = card.path;
+          article.append(file);
+          article.append(node("p", card.program, "medpc-program"));
+          const list = node("dl");
+          for (const row of card.rows) {
+            const term = node("dt");
+            term.append(node("span", row.label), node("span", row.variable, "medpc-variable"));
+            list.append(term);
+            list.append(node("dd", row.value == null ? "Unavailable" : row.value));
+          }
+          article.append(list);
+          article.append(node("p", card.paired_with.length ? `MAT files matching subject and date: ${card.paired_with.join(", ")}` : "No MAT session shares this subject and date.", "medpc-pair"));
+          if (card.warnings && card.warnings.length) article.append(node("p", card.warnings.join("\n"), "medpc-warning"));
+          wrap.append(article);
+        }
+        box.append(wrap);
       } else if (detailTab === "Decoded choices" || detailTab === "Trials") {
         if (content.note) box.append(node("p", content.note));
         box.append(table(content.headers, content.rows, null, null, undefined, undefined, `inspector:${detailTab}`));
@@ -336,7 +380,7 @@
   window.Explorer = {
     inspect() {
       if (view === "data") {
-        detailTab = sourceFormat === "tdt_mat" && window._matTaskShown !== "prl" ? "MAT events" : "Trials";
+        detailTab = sourceFormat === "medpc_display" ? "Med-PC session info" : sourceFormat === "tdt_mat" && window._matTaskShown !== "prl" ? "MAT events" : "Trials";
         choiceOffset = 0;
         showDetail();
       }

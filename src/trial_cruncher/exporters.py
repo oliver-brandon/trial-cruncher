@@ -19,6 +19,7 @@ from trial_cruncher import __version__, phase_metrics
 from trial_cruncher.aggregation import AnalysisPlan, build_analysis
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.exclusive_file import open_exclusive
+from trial_cruncher.medpc_session import DISPLAY_ROLE
 from trial_cruncher.prl import CHOICE_STORAGE_POLICY
 from trial_cruncher.prl_metrics import (
     DEFINITION_SET,
@@ -46,6 +47,46 @@ from trial_cruncher.tables import (
 logger = logging.getLogger(__name__)
 ExportFormat = Literal["csv", "xlsx"]
 ExportProfile = Literal["compact", "detailed"]
+_DISPLAY_COLUMNS = (
+    "Source file",
+    "Subject",
+    "Start date",
+    "Protocol",
+    "Response",
+    "Reward",
+    "Program",
+    "Variable",
+    "Label",
+    "Value",
+    "Role",
+)
+
+
+def _medpc_display_rows(results: Mapping[Path, ImportResult], paths: Sequence[Path]) -> list[tuple]:
+    rows = []
+    for path in paths:
+        result = results.get(path)
+        if result is None or not result.display_only:
+            continue
+        info = result.medpc_display
+        source = str(path)
+        for counter in info.counters:
+            rows.append(
+                (
+                    source,
+                    info.subject_id,
+                    info.start_date,
+                    info.protocol,
+                    info.response,
+                    info.reward,
+                    info.program,
+                    counter.variable,
+                    counter.label,
+                    counter.value,
+                    DISPLAY_ROLE,
+                )
+            )
+    return rows
 
 
 _INVALID_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -194,6 +235,7 @@ def export_import_results(
                 "Invalid manual analysis metadata; review assignments before exporting."
             )
         session = result.session if result and not result.error else None
+        display_only = result is not None and result.display_only
         if session is not None:
             if analysis_plan is None or profile == "compact":
                 validate_reviewed_result(result)
@@ -210,16 +252,24 @@ def export_import_results(
         ):
             raise ValueError("Selected MAT source differs from the reviewed recording; re-import.")
         raw = result.raw if result else None
+        if session is not None:
+            warnings = session.warnings
+        elif display_only and result is not None and result.medpc_display is not None:
+            warnings = result.medpc_display.warnings
+        else:
+            warnings = raw.get("warnings", ()) if raw else ()
         item = {
             "source_file": str(source),
             "status": "exported"
             if session is not None
+            else "display_only"
+            if display_only
             else "failed"
             if result is not None
             else "not_imported",
             "error": result.error if result else None,
             "source_sha256": raw.get("source_sha256") if raw else None,
-            "warnings": session.warnings if session else raw.get("warnings", ()) if raw else (),
+            "warnings": warnings,
             "analysis_metadata": asdict(annotation),
             "analysis_metadata_sha256": annotation.sha256,
             "analysis_metadata_source": "manual" if annotation.is_assigned else "unassigned",
@@ -231,7 +281,8 @@ def export_import_results(
             item["mat_task"] = result.session.metadata.get("mat_task") if result.session else None
             item["mat_recording"] = result.mat_recording.record()
         inputs.append(item)
-    if not sessions:
+    display_rows = _medpc_display_rows(results, paths) if profile == "detailed" else []
+    if not sessions and not display_rows:
         raise ValueError("Import at least one supported session before exporting.")
     expected_hashes = reviewed_source_hashes(results, paths)
     if analysis_plan is None or profile == "compact":
@@ -260,6 +311,10 @@ def export_import_results(
             tables["mat_event_stores.csv"] = mat_inventory(inputs)
             tables["mat_arrays.csv"] = mat_array_table(
                 mat_recordings, max_rows=MAX_ROWS if export_format == "xlsx" else None
+            )
+        if display_rows:
+            tables["medpc_session_info.csv"] = pd.DataFrame(
+                display_rows, columns=_DISPLAY_COLUMNS, dtype=object
             )
         tables.update(derived)
     metric_names = dict.fromkeys(
@@ -381,6 +436,13 @@ def export_import_results(
                 "in column-major order. Onsets and offsets are TDT recording-clock seconds. "
                 "Nonfinite elements are literal NaN, +Inf and -Inf."
             )
+    if "medpc_session_info.csv" in tables:
+        manifest["configuration"]["medpc_session_info"] = {
+            "role": "display_only",
+            "table": "medpc_session_info.csv",
+            "sheet": "Med-PC session info",
+            "excluded_from": ["metrics", "aggregation", "compact export"],
+        }
     workbook = None
     if profile == "compact":
         from trial_cruncher.compact_export import compact_tables
@@ -420,6 +482,7 @@ def export_import_results(
             derived,
             tables.get("mat_event_stores.csv"),
             tables.get("mat_arrays.csv"),
+            tables.get("medpc_session_info.csv"),
         )
     manifest_text = json_text(manifest)
     destination = _create_export_folder(parent.resolve(), folder_name)

@@ -472,6 +472,29 @@ th { position: sticky; }
 .metric-card[data-metric="incorrect-choices"]::before { content: '×'; background: #4d303c; color: var(--error); }
 .metric-card[data-metric="proportion-correct"]::before { content: '▥'; }
 .metric-card[data-metric="trials-min-med-pc-"]::before { content: '◷'; background: #533c29; color: var(--orange); }
+.medpc-cards { display: grid; gap: 12px; }
+.medpc-card {
+  background: #202a3d;
+  border: 1px solid #35435d;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.medpc-card.paired { border-color: #8c82ff; }
+.medpc-card-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.medpc-badge {
+  color: #d7d2ff;
+  background: #312c55;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.medpc-program, .medpc-pair { color: var(--muted); margin: 6px 0 0; overflow-wrap: anywhere; }
+.medpc-card dl { display: grid; grid-template-columns: 1fr minmax(0, 50%); gap: 3px 16px; margin: 10px 0 0; }
+.medpc-card dt { color: var(--muted); }
+.medpc-variable { margin-left: 6px; font-family: 'Courier New', monospace; font-size: 11px; }
+.medpc-card dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.medpc-warning { color: var(--warning); white-space: pre-wrap; }
 * { scrollbar-width: thin; scrollbar-color: #53617a #171f2e; }
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-track { background: #171f2e; }

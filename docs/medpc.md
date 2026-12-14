@@ -17,6 +17,34 @@ changes to acquisition code require renewed schema review and a normalizer versi
 change when interpretation changes. Other programs can be extracted as raw data, but
 are rejected by this normalizer rather than assigned PRL semantics.
 
+FR, extinction (EXT), and progressive-ratio (PR) Med-PC programs are recognized from
+the `MSN` name and shown as display-only counters. `Acquisition` or `Acq` selects FR,
+`Extinction` selects EXT, and a `PR` word selects PR. `PRL_BO`, `PRL_OPTO`, and
+`PRL_OPTO_CORSTIM` stay on the PRL path. An unknown or ambiguous name stays raw and
+is still reported as an unsupported PRL program. Lever versus nosepoke and pellet
+versus infusion are read from the same name when only one of each pair is present.
+Session settings such as `D` and `B` always come from the output file.
+
+The counters are labels for cross-checking. They do not enter session metrics, phase
+metrics, animal analysis, or the compact export. Detailed export can add
+`medpc_session_info.csv` (Excel sheet **Med-PC session info**), with every value
+marked display-only. For FR1, rewards `E(6)` equal to ratio-phase presses `E(0)` plus
+one is the known off-by-one recording and does not raise an inconsistency warning.
+The file value is still shown. A larger disagreement on an FR1 session is reported.
+
+**Med-PC session info** shows the selected subject's recordings, including files
+without a matching MATLAB session. The date comparison uses Med-PC `Start Date`
+and the MATLAB block date. The MATLAB subject comes from the filename prefix
+before the first underscore. Multiple files can match a subject and date. Check
+the displayed filenames before interpreting those matches. The recordings stay
+independent in all calculations.
+
+For FR and PR, `E(0)` counts active responses during the ratio phase. The panel
+adds `E(0)` through `E(2)` for the active total and `E(3)` through `E(5)` for the
+inactive total. Missing components leave the corresponding total unavailable.
+For extinction, `E(0)`, `E(1)`, and `E(2)` give active responses, inactive
+responses, and seconds since the last active response.
+
 Reader version is `"1"`; normalizer version is `"2"`. Version 2 recognizes
 [owner-confirmed unused trailing slots](prl-unused-slots.md) with full raw retention.
 
@@ -28,12 +56,14 @@ With the project environment activated:
 trial-cruncher --inspect-medpc "data/your-session.txt"
 ```
 
-This prints a JSON inspection containing source path/hash, program, identifiers,
-task duration, decoded choices, summary checks, and warnings. Warnings/errors are
-also structured logs on standard error. Exit codes are **0** for a warning-free
-inspection, **1** for read/normalization failure, and **2** for a completed inspection
-with warnings (argument usage errors also follow argparse's exit code 2). This is
-an inspection command, not a CSV/Excel export pipeline.
+For a PRL program this prints a JSON inspection containing source path/hash, program,
+identifiers, task duration, decoded choices, summary checks, and warnings. For an FR,
+EXT, or PR program it prints the labeled counters instead, with `display_only` set.
+Warnings/errors are also structured logs on standard error. Exit codes are **0** for a
+warning-free inspection, **1** for read failure or an MSN that is neither PRL nor
+FR/EXT/PR, and **2** for a completed inspection with warnings (argument usage errors
+also follow argparse's exit code 2). This is an inspection command, not a CSV/Excel
+export pipeline.
 
 For GUI review, launch `trial-cruncher --gui`, add files or a folder, and click
 **Import recordings**. Click a file to browse Session details, Decoded choices, Warnings

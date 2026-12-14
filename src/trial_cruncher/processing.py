@@ -10,6 +10,7 @@ from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.mat_prl import NORMALIZER_VERSION as MAT_NORMALIZER_VERSION
 from trial_cruncher.mat_prl import mat_phase_config, normalize_mat_session
 from trial_cruncher.medpc import MedPCData, MedPCReader
+from trial_cruncher.medpc_session import MedPCDisplay, interpret_display
 from trial_cruncher.models import Session
 from trial_cruncher.phase_metrics import PhaseSummary, calculate_prl_summaries
 from trial_cruncher.prl import NORMALIZER_VERSION, PRLNormalizer
@@ -28,6 +29,11 @@ class ImportResult:
     phase_summary: PhaseSummary | None = None
     analysis_metadata: AnalysisMetadata = AnalysisMetadata()
     mat_recording: matlab.MatRecording | None = None
+    medpc_display: MedPCDisplay | None = None
+
+    @property
+    def display_only(self) -> bool:
+        return self.medpc_display is not None and self.session is None and self.error is None
 
     @property
     def source_sha256(self) -> str | None:
@@ -121,6 +127,13 @@ def import_medpc_file(
     raw = None
     try:
         raw = MedPCReader().read(path)
+        display = interpret_display(raw)
+        if display is not None:
+            reported = set(raw["warnings"])
+            for warning in display.warnings:
+                if warning not in reported:
+                    logger.warning(warning, extra={"path": path, "operation": "import_medpc"})
+            return ImportResult(path, raw=raw, medpc_display=display, analysis_metadata=annotation)
         (session,) = PRLNormalizer().normalize(raw, path)
         summary, phase_summary = calculate_prl_summaries(session, phase)
     except (ValueError, OSError) as exc:

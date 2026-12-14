@@ -193,6 +193,11 @@ def page(window: MainWindow, table: str, offset: int, limit: int) -> dict:
             value, reason = "Import required", ""
             if result and result.error:
                 value, reason = "Import failed", result.error
+            elif result and result.display_only:
+                value, reason = (
+                    "Display only",
+                    "Med-PC counters are not included in analysis.",
+                )
             elif result and result.summary:
                 metric = _recording_accuracy(window, path)
                 value = "Unavailable" if metric.value is None else str(metric.value)

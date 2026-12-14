@@ -98,6 +98,8 @@ class OverviewRow:
     def quality(self) -> str:
         if self.result is None:
             return self.state
+        if self.result.display_only:
+            return "Display only"
         if self.result.error or self.result.session is None:
             return "Failed"
         if self.result.mat_recording is not None:
@@ -118,6 +120,8 @@ class OverviewRow:
             return ()
         if self.result.session is not None:
             return self.result.session.warnings
+        if self.result.display_only:
+            return self.result.medpc_display.warnings
         return self.result.raw["warnings"] if self.result.raw else ()
 
     def metric(self, column: int) -> MetricResult | None:
@@ -182,6 +186,11 @@ class OverviewRow:
             ]
         if self.source_issue:
             lines.append(self.source_issue)
+        if self.result and self.result.medpc_display is not None and column == 1:
+            lines.append(
+                "Med-PC counters are display-only and are excluded from metrics "
+                "and the compact export."
+            )
         if self.result and self.result.error:
             lines.append(self.result.error)
         if 6 <= column <= 11 or column == 13:
@@ -223,6 +232,9 @@ class OverviewRow:
             fields.extend(
                 reason for metric in self.result.summary.metrics for reason in metric.reasons
             )
+        if self.result and self.result.medpc_display is not None:
+            info = self.result.medpc_display
+            fields.extend((info.protocol, info.program, *(item.label for item in info.counters)))
         return "\n".join(fields).casefold()
 
 
@@ -370,6 +382,7 @@ class OverviewProxy(BatchSortProxy):
                 "Choose task",
                 "FR not supported",
                 "MAT events",
+                "Display only",
             }:
                 if not entry.warnings:
                     return False
@@ -403,6 +416,7 @@ class BatchOverview(QWidget):
                 "Needs attention",
                 "Available",
                 "Choose task",
+                "Display only",
                 "FR not supported",
                 "Warnings",
                 "Withheld",
