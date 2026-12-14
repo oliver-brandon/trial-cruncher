@@ -49,7 +49,7 @@ from trial_cruncher.gui.phase_overview import BatchPhaseOverview
 from trial_cruncher.gui.phases import PhaseDialog
 from trial_cruncher.gui.project_worker import ProjectWorker
 from trial_cruncher.gui.review import ReviewPanel
-from trial_cruncher.processing import ImportResult
+from trial_cruncher.processing import ImportResult, is_display_only
 from trial_cruncher.projects import PROJECT_SUFFIX, ProjectResult
 from trial_cruncher.source_tracking import SourceCheck
 
@@ -593,7 +593,10 @@ class MainWindow(QMainWindow):
         self.progress.hide()
         failures = sum(result.error is not None for result in self.import_results.values())
         warnings = sum(
-            bool(result.session and result.session.warnings)
+            bool(
+                (result.session and result.session.warnings)
+                or (result.medpc_display and result.medpc_display.warnings)
+            )
             for result in self.import_results.values()
         )
         count = len(self.import_results) - failures
@@ -660,7 +663,12 @@ class MainWindow(QMainWindow):
             result.session is not None and not result.error
             for result in self.import_results.values()
         )
-        if not count:
+        display_only = any(is_display_only(result) for result in self.import_results.values())
+        if not count and not (profile == "detailed" and display_only):
+            if display_only and profile == "compact":
+                self.export_status.setText(
+                    "Med-PC counters are display-only and are not included in the compact export."
+                )
             return
         if folder_name is None:
             folder_name = self.default_export_folder_name()
@@ -840,7 +848,7 @@ class MainWindow(QMainWindow):
             not busy
             and not self._closing
             and any(
-                result.session is not None and not result.error
+                (result.session is not None and not result.error) or is_display_only(result)
                 for result in self.import_results.values()
             )
         )

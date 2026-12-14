@@ -98,6 +98,12 @@ class OverviewRow:
     def quality(self) -> str:
         if self.result is None:
             return self.state
+        if (
+            self.result.medpc_display is not None
+            and self.result.session is None
+            and not self.result.error
+        ):
+            return "Display only"
         if self.result.error or self.result.session is None:
             return "Failed"
         if self.result.mat_recording is not None:
@@ -116,9 +122,14 @@ class OverviewRow:
     def warnings(self) -> tuple[str, ...]:
         if self.result is None:
             return ()
+        notes: list[str] = []
         if self.result.session is not None:
-            return self.result.session.warnings
-        return self.result.raw["warnings"] if self.result.raw else ()
+            notes.extend(self.result.session.warnings)
+        elif self.result.raw:
+            notes.extend(self.result.raw["warnings"])
+        if self.result.medpc_display is not None:
+            notes.extend(self.result.medpc_display.warnings)
+        return tuple(dict.fromkeys(notes))
 
     def metric(self, column: int) -> MetricResult | None:
         if self.result and self.result.summary:
@@ -182,6 +193,11 @@ class OverviewRow:
             ]
         if self.source_issue:
             lines.append(self.source_issue)
+        if self.result and self.result.medpc_display is not None and column == 1:
+            lines.append(
+                "Med-PC counters are display-only and are excluded from metrics "
+                "and the compact export."
+            )
         if self.result and self.result.error:
             lines.append(self.result.error)
         if 6 <= column <= 11 or column == 13:
@@ -223,6 +239,9 @@ class OverviewRow:
             fields.extend(
                 reason for metric in self.result.summary.metrics for reason in metric.reasons
             )
+        if self.result and self.result.medpc_display is not None:
+            info = self.result.medpc_display
+            fields.extend((info.protocol, info.program, *(item.label for item in info.counters)))
         return "\n".join(fields).casefold()
 
 
@@ -403,6 +422,7 @@ class BatchOverview(QWidget):
                 "Needs attention",
                 "Available",
                 "Choose task",
+                "Display only",
                 "FR not supported",
                 "Warnings",
                 "Withheld",

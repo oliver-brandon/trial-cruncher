@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.mat_prl import PE1_MATCH_WINDOW_S, pe1_window_text
+from trial_cruncher.medpc_session import DISPLAY_NOTE
 from trial_cruncher.models import Event
 from trial_cruncher.phase_metrics import METRIC_LABELS as PHASE_LABELS
 from trial_cruncher.phase_metrics import PhaseSummary
@@ -415,10 +416,60 @@ class ReviewPanel(QWidget):
                 ),
             )
 
+    def _show_medpc_display(self, result: ImportResult) -> None:
+        info = result.medpc_display
+        if info is None:
+            return
+        traits = " · ".join(part for part in (info.response, info.reward) if part)
+        title = info.protocol if not traits else f"{info.protocol} · {traits}"
+        state = (
+            f"Display only, with {len(info.warnings)} warning(s)"
+            if info.warnings
+            else "Display only"
+        )
+        self.summary.setText(f"{result.source_file.name} — {state} — {title}")
+        raw = result.raw or {}
+        lines = [
+            f"Source file: {result.source_file}",
+            DISPLAY_NOTE,
+            "",
+            f"Protocol: {info.protocol}",
+            f"Response: {display(info.response)}",
+            f"Reward: {display(info.reward)}",
+            f"Program: {info.program}",
+            f"Subject: {display(info.subject_id)}",
+            f"Start date: {display(info.start_date)}",
+            "",
+            "Counters:",
+        ]
+        lines += [
+            f"{counter.label} ({counter.variable}): {display(counter.value)}"
+            for counter in info.counters
+        ]
+        if raw:
+            lines += [
+                "",
+                "Original headers:",
+                *[f"{key}: {value}" for key, value in raw["headers"].items()],
+                "",
+                f"SHA-256: {raw['source_sha256']}",
+                f"Reader version: {raw['reader_version']}",
+            ]
+            self.source.setPlainText(raw["source_text"])
+        self.details.setPlainText("\n".join(lines))
+        self.warnings.setPlainText("\n".join(info.warnings) or "No import warnings.")
+        self.show_analysis_metadata(result.source_file, result.analysis_metadata)
+        self.summary.setText(
+            self.summary.text() + f" · Analysis: {result.analysis_metadata.inclusion_status}"
+        )
+
     def show_result(self, result: ImportResult) -> None:
         self.clear()
         raw, session = result.raw, result.session
         mat = result.mat_recording
+        if result.medpc_display is not None and session is None and not result.error:
+            self._show_medpc_display(result)
+            return
         if session is not None and mat is not None and session.metadata.get("format") == "tdt_mat":
             self._show_mat_result(result)
             return

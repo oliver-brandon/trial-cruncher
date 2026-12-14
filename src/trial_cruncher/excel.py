@@ -167,6 +167,7 @@ def build_workbook(
     derived: dict[str, pd.DataFrame] | None = None,
     mat_events: pd.DataFrame | None = None,
     mat_arrays: pd.DataFrame | None = None,
+    medpc_info: pd.DataFrame | None = None,
 ) -> Workbook:
     """Prepare five sheets before reserving output; add Excel rules to the manifest."""
     quality = []
@@ -232,6 +233,8 @@ def build_workbook(
         tables["MAT event stores"] = mat_events
     if mat_arrays is not None:
         tables["MAT arrays"] = mat_arrays
+    if medpc_info is not None:
+        tables["Med-PC session info"] = medpc_info
     tables.update({SHEETS[name]: table for name, table in (derived or {}).items()})
     manifest["format"] = "xlsx"
     manifest["workbook_schema_version"] = "8"

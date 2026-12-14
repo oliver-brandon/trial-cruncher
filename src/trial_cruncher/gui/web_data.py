@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt
 
 from trial_cruncher.compact_results import COLUMN_GUIDE, DATA_COLUMNS, data_reasons, trial_values
 from trial_cruncher.gui.window import MainWindow
+from trial_cruncher.medpc_session import display_cards, paired_paths
 
 MAX_PAGE_SIZE = 500
 
@@ -164,7 +165,9 @@ def compact_batch(window: MainWindow, offset: int, limit: int) -> dict:
             {
                 "path": str(entry.path),
                 "cells": cells,
-                "state_detail": entry.source_issue or (entry.result.error if entry.result else ""),
+                "state_detail": entry.source_issue
+                or (entry.result.error if entry.result else "")
+                or _pairing_note(window, entry.path),
                 "tooltips": [
                     str(entry.path),
                     entry.tooltip(1),
@@ -294,6 +297,26 @@ def _mat_section(window: MainWindow, section: str, offset: int, limit: int) -> d
     }
 
 
+def _pairing_note(window: MainWindow, path: Path) -> str:
+    result = window.import_results.get(path)
+    if result is None:
+        return ""
+    mates = paired_paths(window.import_results).get(path, ())
+    if (
+        getattr(result, "medpc_display", None) is not None
+        and result.session is None
+        and not result.error
+    ):
+        if not mates:
+            return "No MAT session shares this subject and date."
+        names = ", ".join(item.name for item in mates)
+        return f"Paired with {names} by subject and date."
+    if result.mat_recording is not None and mates:
+        names = ", ".join(item.name for item in mates)
+        return f"Paired Med-PC session: {names}."
+    return ""
+
+
 def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int = 100) -> dict:
     """Read only the active inspector section, with bounded choice pages."""
     offset, limit = _bounds(offset, limit)
@@ -330,6 +353,13 @@ def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int
             "note": review.phase_label.text(),
             "table": _widget_table(review.phase_table),
             "diagnostics": review.phase_diagnostics.toPlainText(),
+        }
+    elif section == "Med-PC session info":
+        content = {
+            "note": (
+                "Counters as Med-PC reported them. Shown for cross-checking only; "
+                "not used in calculations or the compact export."
+            )
         }
     elif section == "Decoded choices":
         model = review.choice_model
@@ -369,8 +399,11 @@ def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int
                     f"Re-import to apply: {pending or 'Unassigned'}."
                 )
     result = window.import_results.get(path)
+    display = getattr(result, "medpc_display", None) if result else None
     source_format = (
-        "tdt_mat"
+        "medpc_display"
+        if result and display is not None and result.session is None and not result.error
+        else "tdt_mat"
         if result and result.session and result.session.metadata.get("format") == "tdt_mat"
         else "medpc"
     )
@@ -384,4 +417,5 @@ def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int
         "content": content,
         "source_format": source_format,
         "mat_task": mat_task,
+        "medpc_cards": display_cards(window.import_results, path),
     }

@@ -108,6 +108,8 @@ class PhaseRow:
         result = self.source.result
         if result is None:
             return self.source.state
+        if result.medpc_display is not None and result.session is None and not result.error:
+            return "Display only"
         if result.error or result.session is None:
             return "Failed"
         if self.phase is None:
@@ -397,7 +399,7 @@ class PhaseProxy(BatchSortProxy):
         if self.status != "All statuses":
             status = row.rate_status if self.rate_view else row.status
             if self.status == "Needs attention":
-                if status in ("Available", "Pending"):
+                if status in ("Available", "Pending", "Display only"):
                     return False
             elif (
                 self.status == "Warnings" and row.source.result and row.source.result.mat_recording
@@ -439,6 +441,7 @@ class BatchPhaseOverview(QWidget):
                 "Some metrics unavailable",
                 "Unavailable metrics",
                 "Choose task",
+                "Display only",
                 "FR not supported",
                 "Phase unassigned",
                 "Withheld",
