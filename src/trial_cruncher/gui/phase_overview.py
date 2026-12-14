@@ -118,8 +118,8 @@ class PhaseRow:
                 if result.session and result.mat_recording is not None
                 else None
             )
-            if task == "fr":
-                return "FR not supported"
+            if task in ("fr", "ext", "pr"):
+                return "No phase metrics"
             if result.mat_recording is not None and task != "prl":
                 return "Choose task"
             return "Unavailable metrics"

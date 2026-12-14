@@ -70,13 +70,14 @@ def test_project_roundtrip_and_legacy_not_reviewed_migration(phase_input, tmp_pa
     assert loaded.project == saved.project
     assert {s.path: s.analysis_metadata for s in loaded.project.sources} == metadata
     data = json.loads(target.read_text(encoding="utf-8"))
-    assert data["schema_version"] == "5"
+    assert data["schema_version"] == "6"
     data["schema_version"] = "1"
     data.pop("analysis_plan")
     data.pop("analysis_sorts")
     data.pop("mat_task")
     for item in data["sources"]:
         item.pop("analysis_metadata")
+        item.pop("mat_animals", None)
     target.write_text(json.dumps(data))
     before = target.read_bytes()
     legacy = load_project(target)

@@ -175,7 +175,7 @@ as Med-PC. FR shows a not-supported message and does not calculate those metrics
 The inspector still shows **MAT events**, session details, analysis metadata, and
 warnings. See [MATLAB recording support](docs/matlab.md).
 
-Quality distinguishes Available, Choose task, FR not supported, Warnings, Withheld,
+Quality distinguishes Available, Choose task, Warnings, Withheld,
 Unavailable metrics, Failed,
 and unimported/pending files. Missing values remain **Unavailable**, withheld metrics
 say **Withheld**, and real zeroes stay numeric. A failed file does not stop other imports.

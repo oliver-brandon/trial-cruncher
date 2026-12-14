@@ -313,17 +313,134 @@ def parse_session_date(value: str | None) -> date | None:
         return None
 
 
-def _subject_of(result: "ImportResult") -> str | None:
+def _counter_number(info: MedPCDisplay, variable: str) -> Decimal | None:
+    for counter in info.counters:
+        if counter.variable == variable and counter.value is not None:
+            try:
+                return Decimal(counter.value)
+            except DecimalException:
+                return None
+    return None
+
+
+def _animal_sessions(result: "ImportResult") -> tuple:
+    scores = getattr(result, "animal_scores", ())
+    if scores:
+        return tuple(item.session for item in scores)
+    session = result.session
+    if session is not None and session.metadata.get("mat_task") in ("fr", "ext", "pr"):
+        return (session,)
+    return ()
+
+
+def operant_cross_check(info: MedPCDisplay, session) -> dict[str, Any]:
+    """Compare MATLAB TTL totals with Med-PC counters. This never changes a score.
+
+    An FR file whose Med-PC ratio-phase presses are one below its rewards
+    (the known 99/100 counter glitch) does not flag a MATLAB active-press
+    total that differs by that same one count when the reward totals match.
+    """
+    task = session.metadata.get("mat_task")
+    protocol = {"fr": "FR", "ext": "EXT", "pr": "PR"}.get(task)
+    if protocol is None:
+        return {
+            "status": "not_compared",
+            "lines": ["This MATLAB session was not scored as FR, EXT, or PR."],
+        }
+    if info.protocol != protocol:
+        return {
+            "status": "not_compared",
+            "lines": [
+                f"MATLAB task is {protocol} and the Med-PC protocol is {info.protocol}. "
+                "Totals were not compared."
+            ],
+        }
+    totals = session.metadata.get("operant_totals")
+    if not isinstance(totals, dict):
+        return {"status": "not_compared", "lines": ["MATLAB totals are unavailable."]}
+    if info.protocol == "EXT":
+        fields = (
+            ("active", "Active presses", "E(0)"),
+            ("inactive", "Inactive presses", "E(1)"),
+        )
+    else:
+        fields = (
+            ("active", "Active presses", "E(0)+E(1)+E(2)"),
+            ("inactive", "Inactive presses", "E(3)+E(4)+E(5)"),
+            ("rewards", "Rewards", "E(6)"),
+        )
+    compared: dict[str, tuple[Decimal, Decimal] | None] = {}
+    lines: list[str] = []
+    skipped = False
+    for key, label, variable in fields:
+        raw = totals.get(key)
+        medpc_value = _counter_number(info, variable)
+        if raw is None or medpc_value is None:
+            skipped = True
+            lines.append(f"{label}: not compared (a total is unavailable).")
+            compared[key] = None
+            continue
+        try:
+            mat_value = Decimal(raw)
+        except DecimalException:
+            skipped = True
+            lines.append(f"{label}: not compared (the MATLAB total is not numeric).")
+            compared[key] = None
+            continue
+        compared[key] = (mat_value, medpc_value)
+    rewards = compared.get("rewards")
+    rewards_match = rewards is not None and rewards[0] == rewards[1]
+    mismatches = 0
+    for key, label, _variable in fields:
+        pair = compared.get(key)
+        if pair is None or pair[0] == pair[1]:
+            continue
+        mat_value, medpc_value = pair
+        if (
+            key == "active"
+            and rewards_match
+            and info.protocol == "FR"
+            and info.reward_press_check == "known_off_by_one"
+            and abs(mat_value - medpc_value) == 1
+        ):
+            continue
+        mismatches += 1
+        lines.append(
+            f"{label}: MATLAB {format_number(mat_value)}, Med-PC {format_number(medpc_value)}."
+        )
+    if mismatches:
+        status = "mismatch"
+    elif skipped:
+        status = "not_compared"
+    else:
+        status = "match"
+        lines.append("MATLAB totals match these Med-PC counters.")
+    return {"status": status, "lines": lines}
+
+
+def _subjects_of(result: "ImportResult") -> tuple[str, ...]:
     if result.error:
-        return None
+        return ()
     if result.display_only:
-        return subject_key(result.medpc_display.subject_id)
+        key = subject_key(result.medpc_display.subject_id)
+        return (key,) if key else ()
+    sessions = _animal_sessions(result)
+    if sessions:
+        keys = [subject_key(session.subject_id) for session in sessions]
+        return tuple(dict.fromkeys(key for key in keys if key))
     if result.session and result.session.subject_id:
-        return subject_key(result.session.subject_id)
+        key = subject_key(result.session.subject_id)
+        return (key,) if key else ()
     if result.mat_recording:
         filename_subject, _warning = subject_from_filename(result.source_file.name)
-        return subject_key(filename_subject)
-    return None
+        key = subject_key(filename_subject)
+        return (key,) if key else ()
+    return ()
+
+
+def _subject_of(result: "ImportResult") -> str | None:
+    subjects = _subjects_of(result)
+    return subjects[0] if subjects else None
 
 
 def paired_paths(results: Mapping[Path, "ImportResult"]) -> dict[Path, tuple[Path, ...]]:
@@ -339,9 +456,10 @@ def paired_paths(results: Mapping[Path, "ImportResult"]) -> dict[Path, tuple[Pat
             recorded = result.mat_recording.recording_date
         else:
             continue
-        subject = _subject_of(result)
         day = parse_session_date(recorded)
-        if subject is not None and day is not None:
+        if day is None:
+            continue
+        for subject in _subjects_of(result):
             group[subject, day].append(path)
 
     matches = {}
@@ -359,14 +477,14 @@ def display_cards(
     if selected is None or selected not in results:
         return []
     current = results[selected]
-    subject = _subject_of(current)
-    if subject is None:
+    subjects = set(_subjects_of(current))
+    if not subjects:
         chosen = [current] if current.display_only else []
     else:
         chosen = [
             result
             for result in results.values()
-            if result.display_only and _subject_of(result) == subject
+            if result.display_only and _subject_of(result) in subjects
         ]
     if not chosen:
         return []
@@ -381,6 +499,27 @@ def display_cards(
     ):
         info: MedPCDisplay = result.medpc_display
         mates = pairs.get(result.source_file, ())
+        subject = subject_key(info.subject_id)
+        checks = []
+        for mate in mates:
+            paired = results.get(mate)
+            if paired is None:
+                continue
+            for session in _animal_sessions(paired):
+                if subject_key(session.subject_id) != subject:
+                    continue
+                checks.append(operant_cross_check(info, session))
+        if not checks:
+            cross_check = {"status": "not_compared", "lines": []}
+        else:
+            lines = [line for check in checks for line in check["lines"]]
+            if any(check["status"] == "mismatch" for check in checks):
+                status = "mismatch"
+            elif any(check["status"] == "not_compared" for check in checks):
+                status = "not_compared"
+            else:
+                status = "match"
+            cross_check = {"status": status, "lines": lines}
         cards.append(
             {
                 "path": str(result.source_file),
@@ -403,6 +542,7 @@ def display_cards(
                     for counter in info.counters
                 ],
                 "warnings": list(info.warnings),
+                "mat_cross_check": cross_check,
                 "note": DISPLAY_NOTE,
             }
         )

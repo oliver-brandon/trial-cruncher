@@ -239,10 +239,18 @@ def export_import_results(
         if session is not None:
             if analysis_plan is None or profile == "compact":
                 validate_reviewed_result(result)
-            sessions.append(session)
-            annotations[session.source_file] = annotation
-            summaries[session.source_file] = result.summary
-            phases[session.source_file] = result.phase_summary
+            scored = result.animal_scores if result.animal_scores else None
+            if scored:
+                for animal in scored:
+                    sessions.append(animal.session)
+                    key = (animal.session.source_file, animal.session.session_id)
+                    annotations[key] = animal.analysis_metadata
+                    summaries[key] = animal.summary
+            else:
+                sessions.append(session)
+                annotations[session.source_file] = annotation
+                summaries[session.source_file] = result.summary
+                phases[session.source_file] = result.phase_summary
         if (
             result
             and result.mat_recording
@@ -317,9 +325,16 @@ def export_import_results(
                 display_rows, columns=_DISPLAY_COLUMNS, dtype=object
             )
         tables.update(derived)
-    metric_names = dict.fromkeys(
-        m.name for summary in summaries.values() if summary for m in summary.metrics
-    )
+    from trial_cruncher.mat_operant import METRIC_UNITS as OPERANT_UNITS
+
+    metric_versions = {
+        metric.name: metric.definition_version
+        for summary in summaries.values()
+        if summary
+        for metric in summary.metrics
+    }
+    metric_names = dict.fromkeys(metric_versions)
+    metric_units = {**METRIC_UNITS, **OPERANT_UNITS}
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "application_version": __version__,
@@ -342,8 +357,8 @@ def export_import_results(
             "metrics": [
                 {
                     "name": name,
-                    "definition_version": DEFINITION_VERSION,
-                    "unit": METRIC_UNITS[name],
+                    "definition_version": metric_versions[name],
+                    "unit": metric_units[name],
                 }
                 for name in metric_names
             ],

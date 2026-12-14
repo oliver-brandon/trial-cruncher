@@ -328,6 +328,24 @@ class WebBridge(QObject):
                 if task == "":
                     task = None
                 w.set_mat_task(task)
+            elif name == "set_mat_animal":
+                if w._is_working():
+                    raise ValueError("Wait for the current operation to finish.")
+                if not isinstance(data.get("path"), str):
+                    raise ValueError("Invalid MATLAB animal edit.")
+                path = Path(data["path"])
+                if "count" in data:
+                    if set(data) != {"path", "count"} or data["count"] not in (1, 2):
+                        raise ValueError("Invalid MATLAB animal count.")
+                    w.set_mat_animal_count(path, data["count"])
+                else:
+                    if set(data) != {"path", "index", "field", "value"}:
+                        raise ValueError("Invalid MATLAB animal edit.")
+                    if type(data["index"]) is not int or not isinstance(data["field"], str):
+                        raise ValueError("Invalid MATLAB animal edit.")
+                    if data["value"] is not None and not isinstance(data["value"], str):
+                        raise ValueError("Invalid MATLAB animal edit.")
+                    w.set_mat_animal_field(path, data["index"], data["field"], data["value"])
             elif name in ("options", "set_options"):
                 if w._is_working():
                     raise ValueError("Wait for the current operation to finish.")

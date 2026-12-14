@@ -11,7 +11,13 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import Qt
 
-from trial_cruncher.compact_results import COLUMN_GUIDE, DATA_COLUMNS, data_reasons, trial_values
+from trial_cruncher.compact_results import (
+    COLUMN_GUIDE,
+    DATA_COLUMNS,
+    PRL_DATA_COLUMNS,
+    data_reasons,
+    trial_values,
+)
 from trial_cruncher.gui.window import MainWindow
 from trial_cruncher.medpc_session import display_cards, paired_paths
 from trial_cruncher.processing import ImportResult
@@ -36,7 +42,24 @@ _PHASE_COLUMNS = {
     "Trials to criterion": 11,
     "Trials/min": 29,
 }
-_PHASE_LEADING = (0, 3, *(_PHASE_COLUMNS[key] for key in DATA_COLUMNS))
+_PHASE_LEADING = (0, 3, *(_PHASE_COLUMNS[key] for key in PRL_DATA_COLUMNS))
+
+
+def _animal_editor(window: MainWindow, path: Path) -> dict | None:
+    labels = window.mat_animals.get(path)
+    if labels is None:
+        return None
+    return {
+        "count": labels.count,
+        "labels": [
+            {
+                "subject_id": label.subject_id or "",
+                "phase": label.phase or "",
+                "treatment": label.treatment or "",
+            }
+            for label in labels.labels
+        ],
+    }
 
 
 def _bounds(offset: int, limit: int) -> tuple[int, int]:
@@ -77,11 +100,15 @@ def batch(window: MainWindow, view: str, offset: int = 0, limit: int = 100) -> d
             "Phase status",
             *(
                 "Phase proportion correct" if key == "Proportion correct" else key
-                for key in DATA_COLUMNS
+                for key in PRL_DATA_COLUMNS
             ),
         ]
+        operant = [key for key in DATA_COLUMNS if key not in PRL_DATA_COLUMNS]
+        headers[len(_PHASE_LEADING) : len(_PHASE_LEADING)] = operant
+        columns[len(_PHASE_LEADING) : len(_PHASE_LEADING)] = [-1] * len(operant)
     numeric = [
-        (5 <= i <= 13) if view == "sessions" else (4 <= i <= 24 or 27 <= i <= 29) for i in columns
+        (5 <= i <= 13) if view == "sessions" else (4 <= i <= 24 or 27 <= i <= 29 or i < 0)
+        for i in columns
     ]
     rows = []
     for position in range(offset, min(offset + limit, proxy.rowCount())):
@@ -95,7 +122,10 @@ def batch(window: MainWindow, view: str, offset: int = 0, limit: int = 100) -> d
         rows.append(
             {
                 "path": str(path),
-                "cells": [str(proxy.index(position, col).data() or "") for col in columns],
+                "cells": [
+                    "—" if col < 0 else str(proxy.index(position, col).data() or "")
+                    for col in columns
+                ],
                 "pending_phase": bool(
                     result and result.session and assigned_phase != imported_phase
                 ),
@@ -187,6 +217,7 @@ def compact_batch(window: MainWindow, offset: int, limit: int) -> dict:
                 if entry.result and entry.result.session
                 else None,
                 "assigned_phase": window.phase_assignments.get(entry.path),
+                "animal_editor": _animal_editor(window, entry.path),
             }
         )
     selected = window.overview.current_path()

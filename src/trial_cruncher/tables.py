@@ -158,6 +158,16 @@ def _provenance(session: Session, annotation: AnalysisMetadata | None = None) ->
     }
 
 
+def _stored(mapping: Mapping | None, session: Session):
+    """Prefer the per-animal key, then the one-session source path."""
+    if mapping is None:
+        return None
+    animal_key = (session.source_file, session.session_id)
+    if session.session_id and animal_key in mapping:
+        return mapping[animal_key]
+    return mapping.get(session.source_file)
+
+
 def build_session_table(
     sessions: Sequence[Session],
     summaries: Mapping[Path, PRLSessionSummary] | None = None,
@@ -165,7 +175,7 @@ def build_session_table(
 ) -> pd.DataFrame:
     rows = []
     for session in sessions:
-        summary = summaries.get(session.source_file) if summaries is not None else None
+        summary = _stored(summaries, session)
         metric_values = {export_column(name): None for name in METRIC_LABELS}
         if summary:
             metric_values.update(
@@ -173,7 +183,7 @@ def build_session_table(
             )
         rows.append(
             {
-                **_provenance(session, (annotations or {}).get(session.source_file)),
+                **_provenance(session, _stored(annotations, session)),
                 "duration_s": session.duration_s,
                 "head_entries_recorded": session.metadata.get("head_entries_recorded"),
                 "latency_available": session.metadata.get("latency_available"),
@@ -204,7 +214,7 @@ def build_choice_table(
 ) -> pd.DataFrame:
     rows = []
     for session in sessions:
-        provenance = _provenance(session, (annotations or {}).get(session.source_file))
+        provenance = _provenance(session, _stored(annotations, session))
         source_fields = tuple(provenance[name] for name in PROVENANCE_COLUMNS)
         phase = phases.get(session.source_file) if phases is not None else None
         label = phase.config.phase if phase else None
@@ -250,7 +260,7 @@ def build_phase_table(
     rows = []
     for session in sessions:
         phase = phases.get(session.source_file)
-        summary = summaries.get(session.source_file)
+        summary = _stored(summaries, session)
         if phase is None or summary is None:
             continue
         diagnostic = phase.diagnostics
@@ -259,7 +269,7 @@ def build_phase_table(
         }
         evidence[TRIALS_TO_CRITERION] = evidence.pop("criterion_choice_ordinal")
         row = {
-            **_provenance(session, (annotations or {}).get(session.source_file)),
+            **_provenance(session, _stored(annotations, session)),
             PHASE: phase.config.phase,
             "phase_status": phase.status,
             "phase_definition_set": phase.definition_set,

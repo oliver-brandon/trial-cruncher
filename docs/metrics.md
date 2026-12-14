@@ -28,7 +28,7 @@ existing session summaries. [Med-PC trials per minute](medpc-trials-per-minute.m
 is now a separate, explicitly approved whole-session metric: 60 times validated
 recorded choices divided by S. MATLAB PRL sessions use the choice calculators after
 the press mapping in [MATLAB recordings](matlab.md). Their trials/min denominator is
-the last choice timestamp minus the first St1 cue timestamp plus five seconds. FR MATLAB sessions are not calculated.
+the last choice timestamp minus the first St1 cue timestamp plus five seconds. FR, EXT, and PR MATLAB sessions are scored from house-light and response-store onsets. See [MATLAB recordings](matlab.md). Those scores stay on the session export and are not pooled with PRL animal analysis.
 
 Other future metric families include response/retrieval latencies, trials to criterion,
 and progressive-ratio breakpoint. Each needs its own

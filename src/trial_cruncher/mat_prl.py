@@ -13,7 +13,7 @@ from trial_cruncher.phase_metrics import PhaseConfig, phase_config
 from trial_cruncher.prl import CHOICE_OUTCOMES
 
 NORMALIZER_VERSION = "2"
-TASKS = frozenset({"prl", "fr"})
+TASKS = frozenset({"prl", "fr", "ext", "pr"})
 # TDTbin2mat names a 4-character epoc store with its trailing underscore.
 # Bare names are accepted when the underscored store is absent.
 STORE_ALIASES = {
@@ -29,12 +29,11 @@ PE1_MATCH_WINDOW_S = (0.001, 0.1)
 # Opposite-lever presses this close cannot be ordered. This is not the reward window.
 PRESS_ORDER_TIE_S = 0.001
 CHOOSE_TASK = (
-    "Choose PRL or FR for this MATLAB file. The file does not record which task "
-    "was run, so PRL metrics were not calculated."
+    "Choose PRL, FR, EXT, or PR for this MATLAB file. The file does not record which "
+    "task was run, so metrics were not calculated."
 )
 FR_UNSUPPORTED = (
-    "FR MATLAB sessions are not supported yet. PRL metrics were not calculated. "
-    "FR store names differ from CL1, IL1, and Pe1."
+    "FR, EXT, and PR MATLAB scores use the house-light and response stores, not CL1, IL1, and Pe1."
 )
 _CODE = {outcome: code for code, outcome in CHOICE_OUTCOMES.items()}
 
@@ -143,18 +142,33 @@ def _assign_rewards(
 
 
 def normalize_mat_session(
-    recording: MatRecording, *, task: str | None, phase: str | None, filename: str
+    recording: MatRecording,
+    *,
+    task: str | None,
+    phase: str | None,
+    filename: str,
+    subject_id: str | None | object = None,
+    subject_from_name: bool = True,
 ) -> Session:
-    """Build one session. PRL presses become choice events; FR and unset do not."""
+    """Build one session. PRL presses become choice events.
+
+    FR, EXT, and PR are scored by ``score_operant_channel``. Passing those tasks
+    here leaves PRL metrics blank. ``subject_from_name`` uses the filename prefix.
+    When it is false, ``subject_id`` is the edited label, including a blank ID.
+    """
     if task not in (None, *TASKS):
-        raise ValueError("MATLAB task must be PRL, FR, or unset.")
+        raise ValueError("MATLAB task must be PRL, FR, EXT, PR, or unset.")
     warnings = list(recording.warnings)
-    subject, subject_warning = subject_from_filename(filename)
+    if subject_from_name:
+        subject, subject_warning = subject_from_filename(filename)
+    else:
+        subject = subject_id if isinstance(subject_id, str) else None
+        subject_warning = "Subject ID is blank." if subject is None else None
     if subject_warning and task == "prl":
         warnings.append(subject_warning)
     metadata: dict = {
         "format": "tdt_mat",
-        "program": {"prl": "PRL", "fr": "FR"}.get(task),
+        "program": {"prl": "PRL", "fr": "FR", "ext": "EXT", "pr": "PR"}.get(task),
         "mat_task": task,
         "normalizer_version": NORMALIZER_VERSION if task == "prl" else None,
         "time_origin": "TDT recording clock",

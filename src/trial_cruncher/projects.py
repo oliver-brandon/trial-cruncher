@@ -16,11 +16,13 @@ from trial_cruncher.analysis_metadata import AnalysisMetadata, analysis_metadata
 from trial_cruncher.analysis_plan import AnalysisPlan
 from trial_cruncher.analysis_sort import validate_analysis_sorts
 from trial_cruncher.discovery import normalize_extensions
+from trial_cruncher.mat_animals import FileAnimals, file_animals_from_dict
 from trial_cruncher.prl import CHOICE_STORAGE_POLICY, NORMALIZER_VERSION
 from trial_cruncher.source_tracking import SourceCheck, check_sources, source_sha256
 
 PROJECT_FORMAT = "trial-cruncher-project"
-PROJECT_VERSION = "5"
+PROJECT_VERSION = "6"
+MATLAB_TASKS = (None, "prl", "fr", "ext", "pr")
 PROJECT_SUFFIX = ".tcproj.json"
 MAX_PROJECT_BYTES = 16 * 1024 * 1024
 _HASH = re.compile(r"[0-9a-f]{64}")
@@ -52,6 +54,7 @@ class ProjectSource:
     phase: str | None
     sha256: str | None
     analysis_metadata: AnalysisMetadata = AnalysisMetadata()
+    mat_animals: FileAnimals | None = None
 
 
 @dataclass(frozen=True)
@@ -108,18 +111,29 @@ def _parse(payload: bytes, project_path: Path) -> Project:
         }
         | (
             {"analysis_plan"}
-            if isinstance(obj, dict) and obj.get("schema_version") in ("3", "4", "5")
+            if isinstance(obj, dict) and obj.get("schema_version") in ("3", "4", "5", "6")
             else set()
         )
         | (
             {"analysis_sorts"}
-            if isinstance(obj, dict) and obj.get("schema_version") in ("4", "5")
+            if isinstance(obj, dict) and obj.get("schema_version") in ("4", "5", "6")
             else set()
         )
-        | ({"mat_task"} if isinstance(obj, dict) and obj.get("schema_version") == "5" else set()),
+        | (
+            {"mat_task"}
+            if isinstance(obj, dict) and obj.get("schema_version") in ("5", "6")
+            else set()
+        ),
         "project",
     )
-    if obj["format"] != PROJECT_FORMAT or obj["schema_version"] not in ("1", "2", "3", "4", "5"):
+    if obj["format"] != PROJECT_FORMAT or obj["schema_version"] not in (
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+    ):
         raise ValueError("Unsupported project format or version.")
     current_configuration = analysis_configuration()
     percentage_configuration = {
@@ -174,8 +188,10 @@ def _parse(payload: bytes, project_path: Path) -> Project:
     sources, seen = [], set()
     for item in obj["sources"]:
         keys = {"path", "phase", "sha256"}
-        if obj["schema_version"] in ("2", "3", "4", "5"):
+        if obj["schema_version"] in ("2", "3", "4", "5", "6"):
             keys.add("analysis_metadata")
+        if obj["schema_version"] == "6":
+            keys.add("mat_animals")
         _keys(item, keys, "source")
         if "analysis_metadata" in item:
             metadata = item["analysis_metadata"]
@@ -209,7 +225,10 @@ def _parse(payload: bytes, project_path: Path) -> Project:
         digest = item["sha256"]
         if digest is not None and (not isinstance(digest, str) or not _HASH.fullmatch(digest)):
             raise ValueError("Source SHA-256 must be 64 lowercase hex digits or null.")
-        sources.append(ProjectSource(path, phase, digest, annotation))
+        animals = None
+        if "mat_animals" in item and item["mat_animals"] is not None:
+            animals = file_animals_from_dict(item["mat_animals"])
+        sources.append(ProjectSource(path, phase, digest, annotation, animals))
     version = obj["schema_version"]
     if version == "3":
         legacy_plan = obj["analysis_plan"]
@@ -217,7 +236,7 @@ def _parse(payload: bytes, project_path: Path) -> Project:
             raise ValueError("Invalid legacy analysis plan.")
         if "cohort" not in legacy_plan:
             raise ValueError("Legacy analysis plan requires a cohort.")
-    if version in ("4", "5") and obj["analysis_plan"] is not None:
+    if version in ("4", "5", "6") and obj["analysis_plan"] is not None:
         current_plan = obj["analysis_plan"]
         if not isinstance(current_plan, dict) or current_plan.get("definition_version") != "2":
             raise ValueError("Invalid project analysis plan version.")
@@ -225,12 +244,12 @@ def _parse(payload: bytes, project_path: Path) -> Project:
             raise ValueError("Invalid project analysis plan fields.")
     plan = (
         AnalysisPlan.restore(obj["analysis_plan"])
-        if version in ("3", "4", "5") and obj["analysis_plan"] is not None
+        if version in ("3", "4", "5", "6") and obj["analysis_plan"] is not None
         else None
     )
-    mat_task = obj.get("mat_task") if version == "5" else None
-    if mat_task not in (None, "prl", "fr"):
-        raise ValueError("MATLAB task must be PRL, FR, or null.")
+    mat_task = obj.get("mat_task") if version in ("5", "6") else None
+    if mat_task not in MATLAB_TASKS:
+        raise ValueError("MATLAB task must be PRL, FR, EXT, PR, or null.")
     if version in ("2", "3"):
         note = "Removed cohort and session order from project metadata."
         if version == "3" and plan is not None:
@@ -315,6 +334,7 @@ def save_project(
     analysis_plan: AnalysisPlan | None = None,
     analysis_sorts: Mapping[str, list[dict[str, Any]]] | None = None,
     mat_task: str | None = None,
+    mat_animals: Mapping[Path, FileAnimals] | None = None,
 ) -> ProjectResult:
     """Save setup only. Existing baselines never advance merely because of a save.
 
@@ -326,24 +346,30 @@ def save_project(
         raise ValueError(f"Use the {PROJECT_SUFFIX} extension for projects.")
     if path.is_symlink():
         raise ValueError("Saving over a symbolic link is not supported.")
+    animal_labels = mat_animals or {}
+    if any(not isinstance(item, FileAnimals) for item in animal_labels.values()):
+        raise ValueError("MATLAB animal labels must be FileAnimals records.")
     sources = tuple(
         ProjectSource(
             p.absolute(),
             phase_metrics.phase_config(phases.get(p)).phase,
             baseline_hashes.get(p),
             (analysis_metadata or {}).get(p, AnalysisMetadata()),
+            animal_labels.get(p),
         )
         for p in sorted(set(paths), key=str)
     )
     _protect_sources(path, sources)
     if any(not isinstance(s.analysis_metadata, AnalysisMetadata) for s in sources):
         raise ValueError("Analysis metadata must contain validated AnalysisMetadata records.")
-    if mat_task not in (None, "prl", "fr"):
-        raise ValueError("MATLAB task must be PRL, FR, or null.")
+    if mat_task not in MATLAB_TASKS:
+        raise ValueError("MATLAB task must be PRL, FR, EXT, PR, or null.")
     checks = check_sources({s.path: s.sha256 for s in sources})
     observed = {c.path: c.current_sha256 for c in checks}
     sources = tuple(
-        ProjectSource(s.path, s.phase, s.sha256 or observed[s.path], s.analysis_metadata)
+        ProjectSource(
+            s.path, s.phase, s.sha256 or observed[s.path], s.analysis_metadata, s.mat_animals
+        )
         for s in sources
     )
     checks = tuple(
@@ -379,6 +405,7 @@ def save_project(
                         "phase": s.phase,
                         "sha256": s.sha256,
                         "analysis_metadata": asdict(s.analysis_metadata),
+                        "mat_animals": None if s.mat_animals is None else s.mat_animals.record(),
                     }
                     for s in sources
                 ],

@@ -50,7 +50,11 @@ def compact_data(results: Mapping[Path, ImportResult], paths: Sequence[Path]) ->
         result = results.get(path)
         if result is None or result.session is None or result.error:
             continue
-        rows.append((*data_values(result), str(exported_mat_source(path, result))))
+        source = str(exported_mat_source(path, result))
+        if result.animal_scores:
+            rows.extend((*data_values(result, animal), source) for animal in result.animal_scores)
+        else:
+            rows.append((*data_values(result), source))
     return pd.DataFrame(rows, columns=DATA_EXPORT_COLUMNS, dtype=object)
 
 
@@ -66,9 +70,10 @@ def compact_metadata(
     for path, item in zip(paths, manifest["inputs"], strict=True):
         result = results.get(path)
         data_row = None
+        score_count = len(result.animal_scores) if result and result.animal_scores else 0
         if item["status"] == "exported":
             data_row = next_row
-            next_row += 1
+            next_row += score_count or 1
         annotation = (
             result.analysis_metadata
             if result
@@ -82,7 +87,13 @@ def compact_metadata(
                 item["source_file"],
                 data_row,
                 item["status"],
-                session.subject_id if session else raw["headers"].get("Subject") if raw else None,
+                "; ".join(animal.session.subject_id or "" for animal in result.animal_scores)
+                if result and result.animal_scores
+                else session.subject_id
+                if session
+                else raw["headers"].get("Subject")
+                if raw
+                else None,
                 phase,
                 annotation.condition,
                 annotation.inclusion_status,
@@ -100,7 +111,16 @@ def compact_metadata(
                 item["source_sha256"],
                 "\n".join(item["warnings"]),
                 item["error"],
-                "\n".join(f"{metric}: {reason}" for metric, reason in data_reasons(result).items())
+                "\n".join(
+                    f"{label}{metric}: {reason}"
+                    for animal in (result.animal_scores or (None,))
+                    for metric, reason in data_reasons(result, animal).items()
+                    for label in (
+                        (f"{animal.session.subject_id or 'Animal'} — ",)
+                        if result.animal_scores and len(result.animal_scores) > 1
+                        else ("",)
+                    )
+                )
                 if result and session
                 else None,
                 "MATLAB (TDT)"

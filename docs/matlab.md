@@ -9,12 +9,15 @@ and browse its onset, offset, or data array. The session details identify the so
 its hash, and available recording metadata.
 
 The MAT reader exposes the recorded event arrays. Store names are not used to guess
-whether the session was PRL or FR. On the Import tab, choose **MATLAB task** before
-import: **PRL** or **FR**. The file does not contain that choice. FR is not supported
-yet: the recording still imports, PRL metrics stay blank, and the review, quality
-status, and Metadata reasons say that FR is not supported yet. Leaving the task
-unset also leaves PRL metrics blank and asks you to choose. Phase and treatment
-remain manual assignments.
+the task. On the Import tab, choose **MATLAB task** before import: **PRL**, **FR**,
+**EXT**, or **PR**. The file does not contain that choice. Leaving the task unset
+leaves scores blank. Each MATLAB row in the Sessions list has an animals control
+and editable ID, phase, and treatment fields. The filename only fills those in.
+A one-animal name prefills the ID as the text before the first underscore. A
+two-animal name prefills both animals only when it is exactly
+`ID_phase_treatment_ID_phase_treatment` (`NA` in a treatment position means no
+treatment). Any other two-animal name stays blank. Edits you type replace the
+prefill and are saved with the project.
 
 Import warnings for a readable file are kept with the session. They appear in
 **Review → Warnings and checks** (and in the session summary when any are present),
@@ -23,8 +26,10 @@ metadata: the manifest input `warnings`, `sessions.csv` `warnings_json`, the com
 **Metadata** Warnings column, and the Excel **Quality** `warnings_json` field. The
 same messages are stored on the recording inventory (`warnings` in the inspect JSON
 and in `mat_recording`). Until a task is chosen, overview quality is **Choose task**.
-FR imports use **FR not supported**. A MATLAB PRL import uses the same quality labels
+A MATLAB PRL import uses the same quality labels
 as Med-PC: **Available**, **Warnings**, **Withheld**, or **Unavailable metrics**.
+FR, EXT, and PR use those labels for the TTL scores below. Extinction rewards and
+a progressive-ratio breakpoint with no completed ratio stay blank on purpose.
 Sessions with import warnings also appear under **Warnings** and **Needs attention**.
 
 ## Supported file and fields
@@ -95,6 +100,43 @@ The command prints JSON with the source path and hash, available recording metad
 per-store array counts and data shape, and any import warnings. It returns exit
 code 0 on success and 1 on a read or format failure. Warnings do not change the
 exit code. It does not calculate behavioral metrics or print the array values.
+
+## FR, EXT, and PR behavior
+
+Choose **FR**, **EXT**, or **PR**, then import. One animal reads the `a` stores.
+Two animals split the file: `a` is the first animal and `b` is the second. Each
+store onset is one event. Lever and reward offsets are not extra presses. Time
+zero is the earliest house-light onset. Session duration is the last house-light
+offset minus that onset, when an offset falls at or after the onset. Counts do
+not use the Med-PC ratio, time-out, or session limit.
+
+| Store | Meaning |
+|---|---|
+| `aHL_` or `aHL` (`bHL_` / `bHL` for animal 2) | House light. Onset is program start |
+| `aRw_` or `aRw` | Reward |
+| `aRL_` or `aRL` | Active choice: right lever or nosepoke |
+| `aLL_` or `aLL` | Inactive choice: left lever or nosepoke |
+
+TDTbin2mat usually keeps the trailing underscore. The bare name is used only when
+the underscored store is absent. Both forms together make that store ambiguous.
+These names are the ones supplied for these rigs. Other spellings are not read.
+
+Scored columns, in the same export style as the PRL columns: Active presses,
+Inactive presses, Rewards, Session duration (s), Latency to first active press (s),
+Active presses/min, Inactive presses/min, and, for PR, Breakpoint. Rates are
+`60 × presses / duration`. Extinction rewards are blank, not zero, even if a
+reward store has events. The breakpoint is the last completed step in
+`1, 2, 3, 5, 8, 12, 18, 27, 40, 60, 90, 135, 200, 300, 450, 675, 1000`, indexed
+by the reward count. Zero rewards leaves the breakpoint blank.
+
+A paired Med-PC file (same subject and date) is compared in **Med-PC session
+info**. FR and PR compare active presses with `E(0)+E(1)+E(2)`, inactive presses
+with `E(3)+E(4)+E(5)`, and rewards with `E(6)`. EXT compares active presses with
+`E(0)` and inactive presses with `E(1)`. A mismatch is a flag on that card. It
+does not change the MATLAB score, and the Med-PC counters still do not enter
+metrics or the compact export. An FR file whose ratio-phase presses are one below
+its rewards (the known 99/100 counter glitch) does not flag a MATLAB active-press
+total that differs by that same one count when the reward totals match.
 
 ## PRL behavior
 
@@ -171,9 +213,11 @@ trials/min do not require a phase.
 
 The default Data table always includes a Source file column, including Med-PC-only
 batches, so every row can be traced to its recording. A MATLAB PRL session fills
-the same Data and Trials columns as Med-PC. FR, an unselected task, and a withheld
-PRL session leave those values blank, and Metadata gives the reason. The default
-export does not add a MATLAB inventory.
+the same choice columns as Med-PC. FR, EXT, and PR fill the response columns and
+leave the PRL choice columns blank. An unselected task and a withheld PRL session
+leave the choice values blank, and Metadata gives the reason. A two-animal file
+contributes one Data row per animal. The default export does not add a MATLAB
+inventory.
 
 **Detailed exports** add the store inventory as `mat_event_stores.csv` or **MAT event
 stores**, plus the raw array values as `mat_arrays.csv` or **MAT arrays**. This

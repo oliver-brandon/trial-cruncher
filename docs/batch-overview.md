@@ -24,9 +24,10 @@ see its full source path. Hover over quality or metric cells for warnings,
 unavailability/withholding reasons, and import errors. Missing raw fields display
 **Unavailable**. Subject identifiers keep their original text, including leading zeroes.
 Raw headers remain visible for an unsupported program if extraction succeeded.
-A MATLAB file whose task has not been chosen shows **Choose task**. FR shows
-**FR not supported**. MATLAB PRL shows the same metric quality as Med-PC, and the
-subject ID comes from the filename. Select a MAT row to browse its event stores.
+A MATLAB file whose task has not been chosen shows **Choose task**. PRL, FR, EXT,
+and PR show the same metric quality as Med-PC when their scores can be calculated.
+The subject ID, phase, and treatment on a MATLAB row start from the filename and
+stay editable. Select a MAT row to browse its event stores.
 See [MATLAB recording support](matlab.md).
 
 Selection follows the full resolved source path, not the current row number or

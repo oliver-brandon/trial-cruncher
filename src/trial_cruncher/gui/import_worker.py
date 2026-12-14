@@ -7,6 +7,7 @@ from threading import Event
 from PySide6.QtCore import QObject, QRunnable, Signal, Slot
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
+from trial_cruncher.mat_animals import FileAnimals
 from trial_cruncher.processing import ImportResult, import_recording
 
 logger = logging.getLogger(__name__)
@@ -26,12 +27,14 @@ class ImportWorker(QRunnable):
         metadata: dict[Path, AnalysisMetadata] | None = None,
         *,
         mat_task: str | None = None,
+        animals: dict[Path, FileAnimals] | None = None,
     ) -> None:
         super().__init__()
         self.paths = paths
         self.phases = dict(phases or {})
         self.metadata = dict(metadata or {})
         self.mat_task = mat_task
+        self.animals = dict(animals or {})
         self.signals = ImportSignals()
         self._cancel = Event()
 
@@ -51,6 +54,7 @@ class ImportWorker(QRunnable):
                         self.phases.get(path),
                         self.metadata.get(path),
                         mat_task=self.mat_task,
+                        animals=self.animals.get(path),
                     )
                 except Exception:
                     logger.exception("Unexpected import failure", extra={"path": path})

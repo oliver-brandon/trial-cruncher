@@ -2,9 +2,10 @@
 
 from collections.abc import Iterator
 
+from trial_cruncher.mat_operant import METRIC_LABELS as OPERANT_LABELS
 from trial_cruncher.models import MetricResult, Session
 from trial_cruncher.prl_metrics import MAT_RATE, MEDPC_RATE
-from trial_cruncher.processing import ImportResult
+from trial_cruncher.processing import AnimalScore, ImportResult
 
 type Cell = str | int | float | None
 
@@ -41,6 +42,21 @@ COLUMN_GUIDE = {
         "Med-PC duration is S. MATLAB duration is last press minus first cue plus 5 seconds."
     ),
 }
+# Phase and PRL views keep this set. Operant columns are appended for every batch.
+PRL_DATA_COLUMNS = tuple(COLUMN_GUIDE)
+_OPERANT_GUIDE = {
+    "Active presses": (
+        "Active lever or nosepoke onsets (aRL or bRL). Time zero is house-light onset."
+    ),
+    "Inactive presses": "Inactive lever or nosepoke onsets (aLL or bLL).",
+    "Rewards": "Reward onsets (aRw or bRw). Blank for extinction, not zero.",
+    "Session duration (s)": "Last house-light offset minus the earliest house-light onset.",
+    "Latency to first active press (s)": "First active onset minus house-light onset.",
+    "Active presses/min": "60 × active presses / session duration.",
+    "Inactive presses/min": "60 × inactive presses / session duration.",
+    "Breakpoint": "Last completed progressive-ratio step, from the reward count. Blank when none.",
+}
+COLUMN_GUIDE = {**COLUMN_GUIDE, **_OPERANT_GUIDE}
 DATA_COLUMNS = tuple(COLUMN_GUIDE)
 # Same header on every batch. File type never inserts or drops it.
 DATA_EXPORT_COLUMNS = (*DATA_COLUMNS, SOURCE_FILE)
@@ -88,44 +104,80 @@ def encoded_flag(value: object) -> int | None:
     return int(value) if type(value) is bool else None
 
 
-def _metrics(result: ImportResult) -> dict[str, MetricResult]:
+_NOT_PRL = (
+    "This session was scored from MATLAB house-light and response stores. "
+    "PRL choice metrics do not apply."
+)
+_OPERANT_COLUMNS = {label: name for name, label in OPERANT_LABELS.items()}
+
+
+def _metrics(result: ImportResult, animal: AnimalScore | None) -> dict[str, MetricResult]:
+    if animal is not None:
+        return {metric.name: metric for metric in animal.summary.metrics}
     session = result.summary.metrics if result.summary else ()
     phase = result.phase_summary.metrics if result.phase_summary else ()
     return {metric.name: metric for metric in (*session, *phase)}
 
 
-def data_values(result: ImportResult) -> tuple[Cell, ...]:
-    """Return stored values in display order, without recalculating metrics."""
-    metrics = _metrics(result)
-    phase = result.phase_summary
+def _selected_animal(result: ImportResult, animal: AnimalScore | None) -> AnimalScore | None:
+    if animal is not None:
+        return animal
+    return result.animal_scores[0] if result.animal_scores else None
+
+
+def data_values(result: ImportResult, animal: AnimalScore | None = None) -> tuple[Cell, ...]:
+    """Return stored values in display order, without recalculating metrics.
+
+    ``animal`` selects one subject from a two-animal MATLAB file. The default
+    is the first subject, which is the file-level session.
+    """
+    chosen = _selected_animal(result, animal)
+    metrics = _metrics(result, chosen)
+    phase = None if chosen is not None else result.phase_summary
+    session = chosen.session if chosen is not None else result.session
+    treatment = (
+        chosen.analysis_metadata.condition
+        if chosen is not None
+        else result.analysis_metadata.condition
+    )
     values: dict[str, Cell] = {
-        "ID": result.session.subject_id if result.session else None,
-        "Phase": result.imported_phase,
-        "Treatment": result.analysis_metadata.condition,
+        "ID": session.subject_id if session else None,
+        "Phase": session.metadata.get("phase") if chosen is not None else result.imported_phase,
+        "Treatment": treatment,
         "Trials to criterion": phase.diagnostics.criterion_choice_ordinal if phase else None,
     }
     for column, name in _METRIC_NAMES.items():
-        if column == "Trials/min" and result.mat_recording is not None:
+        if column == "Trials/min" and result.mat_recording is not None and chosen is None:
             name = MAT_RATE
+        metric = metrics.get(name)
+        values[column] = metric.value if metric else None
+    for column, name in _OPERANT_COLUMNS.items():
         metric = metrics.get(name)
         values[column] = metric.value if metric else None
     return tuple(values[column] for column in DATA_COLUMNS)
 
 
-def data_reasons(result: ImportResult) -> dict[str, str]:
+def data_reasons(result: ImportResult, animal: AnimalScore | None = None) -> dict[str, str]:
     """Explain unavailable values independently for each displayed column."""
-    from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
+    from trial_cruncher.mat_prl import CHOOSE_TASK
 
+    chosen = _selected_animal(result, animal)
     task = result.session.metadata.get("mat_task") if result.session else None
+    if chosen is not None:
+        reasons = dict.fromkeys((*_METRIC_NAMES, TRIALS_TO_CRITERION), _NOT_PRL)
+        metrics = _metrics(result, chosen)
+        for column, name in _OPERANT_COLUMNS.items():
+            metric = metrics.get(name)
+            if metric is not None and metric.value is None:
+                reasons[column] = "; ".join(metric.reasons) or "Metric unavailable."
+        return reasons
     if result.mat_recording is not None and result.summary is None and result.phase_summary is None:
-        if task == "fr":
-            message = FR_UNSUPPORTED
-        elif task == "prl":
+        if task == "prl":
             message = "MATLAB PRL metrics are unavailable; re-import the recording."
         else:
             message = CHOOSE_TASK
         return dict.fromkeys((*_METRIC_NAMES, TRIALS_TO_CRITERION), message)
-    metrics = _metrics(result)
+    metrics = _metrics(result, None)
     reasons: dict[str, str] = {}
     for column, name in _METRIC_NAMES.items():
         if column == "Trials/min" and result.mat_recording is not None:

@@ -19,7 +19,7 @@ from trial_cruncher.aggregation import SHEETS
 from trial_cruncher.analysis_metadata import ANNOTATION_COLUMNS, analysis_metadata_from_dict
 from trial_cruncher.compact_results import SOURCE_FILE
 from trial_cruncher.exclusive_file import open_exclusive
-from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
+from trial_cruncher.mat_prl import CHOOSE_TASK
 from trial_cruncher.tables import json_text
 
 MAX_ROWS = 1_048_576
@@ -171,12 +171,12 @@ def build_workbook(
 ) -> Workbook:
     """Prepare five sheets before reserving output; add Excel rules to the manifest."""
     quality = []
-    by_source = {
-        path: (metrics, policy)
-        for path, metrics, policy in sessions[
-            [SOURCE_FILE, "metric_results_json", "metric_policy"]
-        ].itertuples(index=False, name=None)
-    }
+    by_source: dict[str, list[tuple]] = {}
+    if not sessions.empty:
+        for source, subject, metrics, policy in sessions[
+            [SOURCE_FILE, "ID", "metric_results_json", "metric_policy"]
+        ].itertuples(index=False, name=None):
+            by_source.setdefault(source, []).append((subject, metrics, policy))
     for item in manifest["inputs"]:
         common = {
             SOURCE_FILE: item["source_file"],
@@ -187,22 +187,36 @@ def build_workbook(
             **analysis_metadata_from_dict(item["analysis_metadata"]).export_fields(),
         }
         quality.append({**common, "record_type": "input"})
-        if item.get("format") == "tdt_mat" and item.get("mat_task") != "prl":
+        if item.get("format") == "tdt_mat" and item.get("mat_task") not in (
+            "prl",
+            "fr",
+            "ext",
+            "pr",
+        ):
             quality.append(
                 {
                     **common,
                     "record_type": "format_capability",
                     "metric": "behavioral metrics",
                     "metric_status": "unavailable",
-                    "reasons_json": json_text(
-                        [FR_UNSUPPORTED if item.get("mat_task") == "fr" else CHOOSE_TASK]
-                    ),
+                    "reasons_json": json_text([CHOOSE_TASK]),
                 }
             )
-        session = by_source.get(item["source_file"])
-        if session is not None and session[0] is not None:
-            metrics_json, policy = session
-            quality.extend(_quality_rows(common, metrics_json, policy, "metric"))
+        rows = by_source.get(item["source_file"], [])
+        for subject, metrics_json, policy in rows:
+            if metrics_json is None:
+                continue
+            quality.extend(
+                {
+                    **row,
+                    "metric": (
+                        f"{subject} · {row['metric']}"
+                        if len(rows) > 1 and subject
+                        else row["metric"]
+                    ),
+                }
+                for row in _quality_rows(common, metrics_json, policy, "metric")
+            )
     for row in phases[
         [
             *ANNOTATION_COLUMNS,

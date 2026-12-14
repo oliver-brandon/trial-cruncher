@@ -188,6 +188,58 @@ class ReviewPanel(QWidget):
         self.metric_diagnostics.setPlainText("No calculated metrics available.")
         self.tabs.setTabText(self.tabs.indexOf(self.choices), "Decoded choices")
 
+    def _show_operant(self, result: ImportResult) -> None:
+        from trial_cruncher.mat_operant import METRIC_LABELS as OPERANT_LABELS
+
+        states = {
+            "available": "Available",
+            "available_with_warnings": "Available with warnings",
+            "unavailable": "Unavailable",
+        }
+        rows = [
+            (animal, metric) for animal in result.animal_scores for metric in animal.summary.metrics
+        ]
+        self.metric_table.setRowCount(len(rows))
+        several = len(result.animal_scores) > 1
+        for row, (animal, metric) in enumerate(rows):
+            value = display(metric.value)
+            if isinstance(metric.value, float):
+                value = f"{metric.value:.4f}"
+            name = OPERANT_LABELS[metric.name]
+            if several:
+                name = f"{animal.session.subject_id or animal.session.session_id} · {name}"
+            fields = (name, value, metric.unit, states[metric.status], "\n".join(metric.reasons))
+            for column, text in enumerate(fields):
+                item = QTableWidgetItem(text)
+                item.setToolTip("\n".join((metric.name, *metric.reasons)))
+                self.metric_table.setItem(row, column, item)
+        self.metric_table.resizeRowsToContents()
+        self.metric_note.setText(
+            "Active presses are right-side onsets (RL). "
+            "Inactive presses are left-side onsets (LL). "
+            "Rewards are Rw onsets, left blank for extinction. "
+            "Time zero is the earliest house-light onset. "
+            "Duration is the last house-light offset minus that onset. "
+            "The progressive-ratio breakpoint is the last completed step for the reward count."
+        )
+        lines = ["MATLAB operant scores (store onsets, not Med-PC counters):"]
+        for animal in result.animal_scores:
+            session = animal.session
+            stores = session.metadata.get("mat_stores") or {}
+            lines += [
+                "",
+                f"Animal {session.session_id}: {display(session.subject_id)}",
+                f"Phase: {display(session.metadata.get('phase'))}",
+                f"House light: {display(stores.get('house'))}",
+                f"Active: {display(stores.get('active'))}",
+                f"Inactive: {display(stores.get('inactive'))}",
+                f"Reward: {display(stores.get('reward'))}",
+                "House-light onset (TDT seconds): "
+                + display(session.metadata.get("house_light_onset_s")),
+                f"Duration (seconds): {display(session.duration_s)}",
+            ]
+        self.metric_diagnostics.setPlainText("\n".join(lines))
+
     def show_metrics(self, summary: PRLSessionSummary) -> None:
         states = {
             "available": "Available",
@@ -325,10 +377,12 @@ class ReviewPanel(QWidget):
         label = "Imported MATLAB recording"
         if task == "prl":
             label = "Imported MATLAB PRL session"
-        elif task == "fr":
-            label = "FR MATLAB session — not supported yet"
+        elif task in ("fr", "ext", "pr"):
+            count = len(result.animal_scores) or 1
+            noun = "animal" if count == 1 else "animals"
+            label = f"Imported MATLAB {task.upper()} session ({count} {noun})"
         else:
-            label = "MATLAB recording — choose PRL or FR"
+            label = "MATLAB recording — choose PRL, FR, EXT, or PR"
         if session.warnings:
             label += f" with {len(session.warnings)} warning(s)"
         self.summary.setText(f"{result.source_file.name} — {label}")
@@ -340,10 +394,13 @@ class ReviewPanel(QWidget):
         info = mat.record()
         task_line = {
             "prl": "PRL (selected in the import bar; the file does not record the task)",
-            "fr": "FR (selected). PRL metrics were not calculated.",
+            "fr": "FR (selected). Scores come from aHL/aRL/aLL/aRw, or b stores for animal 2.",
+            "ext": "EXT (selected). Presses are counted. Rewards stay blank.",
+            "pr": "PR (selected). Breakpoint is the last completed ratio from the reward count.",
         }.get(
             task,
-            "Not selected. Choose PRL or FR, then import. The file does not record the task.",
+            "Not selected. Choose PRL, FR, EXT, or PR, then import. "
+            "The file does not record the task.",
         )
         self.details.setPlainText(
             "\n".join(
@@ -376,7 +433,15 @@ class ReviewPanel(QWidget):
                 )
             )
         )
-        self.warnings.setPlainText("\n".join(session.warnings) or "No import warnings.")
+        warnings = []
+        for animal in result.animal_scores or (None,):
+            scored = animal.session if animal is not None else session
+            prefix = f"{scored.subject_id or scored.session_id}: " if result.animal_scores else ""
+            warnings.extend(f"{prefix}{message}" for message in scored.warnings)
+        self.warnings.setPlainText("\n".join(dict.fromkeys(warnings)) or "No import warnings.")
+        if result.animal_scores:
+            self._show_operant(result)
+            return
         if task != "prl":
             return
         self.choice_model.set_events(session.events)

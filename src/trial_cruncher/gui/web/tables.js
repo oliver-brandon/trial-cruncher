@@ -91,6 +91,12 @@
       }
       cells.forEach((value, i) => {
         const td = node("td", value === null || value === undefined ? "—" : value);
+        if (view === "data" && row.animal_editor && (i === 0 || i === 2 || i === 3 || i === 4)) {
+          td.textContent = "";
+          td.classList.add("animal-cell");
+          td.append(animalEditor(row, i, value));
+          td.onclick = (event) => event.stopPropagation();
+        }
         td.title = row.tooltips?.[i] || (value == null ? "" : String(value));
         if (view === "data" && row.path && i === 0) {
           td.title = [row.path, row.state_detail].filter(Boolean).join("\n");
@@ -116,6 +122,39 @@
       body.append(tr);
     });
     table.append(body); return table;
+  }
+  function animalEditor(row, column, fallback) {
+    const editor = row.animal_editor;
+    const fields = ["subject_id", "phase", "treatment"];
+    if (column === 0) {
+      const box = node("div", undefined, "animal-file");
+      box.append(node("span", fallback || ""));
+      const select = node("select");
+      select.setAttribute("aria-label", "Animals in this MATLAB file");
+      select.append(new Option("One animal", "1"));
+      select.append(new Option("Two animals", "2"));
+      select.value = String(editor.count);
+      select.onclick = (event) => event.stopPropagation();
+      select.onchange = () => call("set_mat_animal", {path: row.path, count: Number(select.value)});
+      box.append(select);
+      return box;
+    }
+    const field = fields[column - 2];
+    const box = node("div", undefined, "animal-fields");
+    editor.labels.forEach((label, index) => {
+      const input = node("input");
+      input.type = "text";
+      input.value = label[field] || "";
+      input.placeholder = editor.count === 2 ? `Animal ${index + 1}` : "Blank";
+      input.setAttribute("aria-label", `Animal ${index + 1} ${field.replace("_", " ")}`);
+      input.onkeydown = (event) => event.stopPropagation();
+      input.onclick = (event) => event.stopPropagation();
+      input.onchange = () => call("set_mat_animal", {
+        path: row.path, index, field, value: input.value
+      });
+      box.append(input);
+    });
+    return box;
   }
   function pager(total, start, change) {
     const box = node("div", undefined, "pager");
@@ -193,12 +232,14 @@
       const medpcCards = data.medpc_cards || [];
       const inventoryTabs = ["MAT events", "Session details", "Analysis metadata", "Warnings and checks"];
       const prlTabs = ["Trials", "Session details", "Session metrics", "Phase metrics", "Analysis metadata", "MAT events", "Warnings and checks"];
+      const operant = matTask === "fr" || matTask === "ext" || matTask === "pr";
+      const operantTabs = ["Session metrics", "Med-PC session info", "Session details", "Analysis metadata", "MAT events", "Warnings and checks"];
       document.querySelectorAll("#inspector-tabs [data-detail]").forEach(button => {
         if (sourceFormat === "medpc_display") button.hidden = !displayTabs.includes(button.dataset.detail);
         else if (sourceFormat !== "tdt_mat") {
           button.hidden = button.dataset.detail === "MAT events" || (button.dataset.detail === "Med-PC session info" && !medpcCards.length);
         } else {
-          const allowed = new Set(matTask === "prl" ? prlTabs : inventoryTabs);
+          const allowed = new Set(matTask === "prl" ? prlTabs : operant ? operantTabs : inventoryTabs);
           if (medpcCards.length) allowed.add("Med-PC session info");
           button.hidden = !allowed.has(button.dataset.detail);
         }
@@ -207,12 +248,12 @@
       if (changedFormat || (sourceFormat === "tdt_mat" && matTask !== window._matTaskShown)) {
         window._matTaskShown = sourceFormat === "tdt_mat" ? matTask : "";
         if (sourceFormat === "medpc_display") preferred = "Med-PC session info";
-        else if (sourceFormat === "tdt_mat") preferred = matTask === "prl" ? "Trials" : "MAT events";
+        else if (sourceFormat === "tdt_mat") preferred = matTask === "prl" ? "Trials" : operant ? "Session metrics" : "MAT events";
         else if (changedFormat) preferred = "Trials";
       }
       const activeButton = document.querySelector(`#inspector-tabs [data-detail="${preferred}"]`);
       if (!activeButton || activeButton.hidden) {
-        preferred = sourceFormat === "medpc_display" ? "Med-PC session info" : sourceFormat === "tdt_mat" && matTask !== "prl" ? "MAT events" : "Trials";
+        preferred = sourceFormat === "medpc_display" ? "Med-PC session info" : sourceFormat === "tdt_mat" && matTask !== "prl" ? (operant ? "Session metrics" : "MAT events") : "Trials";
       }
       if (preferred !== detailTab) {
         detailTab = preferred; choiceOffset = 0; matStore = ""; detailSnapshot = "";
@@ -235,7 +276,8 @@
         box.append(node("p", content.note));
         if (detailTab === "Session metrics") {
           const cards = node("div", undefined, "metric-cards");
-          for (const row of content.table.rows.filter(row => ["Recorded choices", "Correct choices", "Incorrect choices", "Proportion correct", "Trials/min (Med-PC)", "Trials/min (MATLAB cue-based)"].includes(row[0]))) {
+          const featured = ["Recorded choices", "Correct choices", "Incorrect choices", "Proportion correct", "Trials/min (Med-PC)", "Trials/min (MATLAB cue-based)", "Active presses", "Inactive presses", "Rewards", "Session duration (s)", "Latency to first active press (s)", "Active presses/min", "Inactive presses/min", "Breakpoint"];
+          for (const row of content.table.rows.filter(row => featured.some(name => row[0] === name || String(row[0]).endsWith("· " + name)))) {
             const card = node("div", undefined, "metric-card");
             card.dataset.metric = row[0].toLowerCase().replace(/[^a-z]+/g, "-");
             card.append(node("span", row[0]), node("strong", row[1]));
@@ -305,6 +347,13 @@
           }
           article.append(list);
           article.append(node("p", card.paired_with.length ? `MAT files matching subject and date: ${card.paired_with.join(", ")}` : "No MAT session shares this subject and date.", "medpc-pair"));
+          const check = card.mat_cross_check;
+          if (check && check.status === "mismatch") {
+            article.classList.add("mismatch");
+            article.append(node("p", `MAT mismatch: ${check.lines.join(" ")}`, "medpc-mismatch"));
+          } else if (check && check.lines && check.lines.length) {
+            article.append(node("p", check.lines.join(" "), "medpc-pair"));
+          }
           if (card.warnings && card.warnings.length) article.append(node("p", card.warnings.join("\n"), "medpc-warning"));
           wrap.append(article);
         }

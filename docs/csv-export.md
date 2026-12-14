@@ -7,7 +7,12 @@ The default CSV export creates `data.csv`, `trials.csv`, `metadata.csv`, and
 batch, and a mixed batch. Data contains one row per successful recording and always
 ends with Source file. Trials contains one row per recorded choice and includes
 the source file, ID, phase and treatment. MATLAB PRL trials are included when PRL
-was selected at import. FR and unselected MATLAB files have no trial rows.
+was selected at import. FR, EXT, PR, and unselected MATLAB files have no trial rows.
+A two-animal MATLAB file adds one Data row per animal, with that animal's ID,
+phase, and treatment. FR, EXT, and PR fill Active presses, Inactive presses,
+Rewards, Session duration (s), Latency to first active press (s), Active
+presses/min, and Inactive presses/min. PR also fills Breakpoint. Extinction
+leaves Rewards blank. PRL rows leave those columns blank.
 Choice is 1 for correct and 0 for incorrect. Outcome is 1 for rewarded and 0 for
 unrewarded. Missing values stay blank.
 

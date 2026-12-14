@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject, QRunnable, Signal, Slot
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.analysis_plan import AnalysisPlan
+from trial_cruncher.mat_animals import FileAnimals
 from trial_cruncher.projects import load_project, save_project
 from trial_cruncher.source_tracking import check_sources
 
@@ -35,6 +36,7 @@ class ProjectWorker(QRunnable):
         analysis_plan: AnalysisPlan | None = None,
         analysis_sorts: dict[str, list[dict[str, object]]] | None = None,
         mat_task: str | None = None,
+        mat_animals: dict[Path, FileAnimals] | None = None,
     ) -> None:
         super().__init__()
         self.mode, self.path, self.paths = mode, path, paths
@@ -47,6 +49,7 @@ class ProjectWorker(QRunnable):
         self.extensions, self.recursive = extensions, recursive
         self.expected_project_sha256 = expected_project_sha256
         self.mat_task = mat_task
+        self.mat_animals = dict(mat_animals or {})
         self.signals = ProjectSignals()
 
     @Slot()
@@ -67,6 +70,7 @@ class ProjectWorker(QRunnable):
                     analysis_plan=self.analysis_plan,
                     analysis_sorts=self.analysis_sorts,
                     mat_task=self.mat_task,
+                    mat_animals=self.mat_animals,
                 )
             else:
                 result = check_sources(self.hashes)

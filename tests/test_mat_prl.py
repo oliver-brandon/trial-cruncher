@@ -12,7 +12,7 @@ from trial_cruncher.aggregation import AnalysisPlan, build_analysis
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.compact_results import DATA_COLUMNS, data_reasons, data_values
 from trial_cruncher.exporters import export_import_results
-from trial_cruncher.mat_prl import FR_UNSUPPORTED, PE1_MATCH_WINDOW_S, pe1_window_text
+from trial_cruncher.mat_prl import PE1_MATCH_WINDOW_S, pe1_window_text
 from trial_cruncher.processing import import_medpc_file, import_recording
 from trial_cruncher.projects import load_project, save_project
 
@@ -175,12 +175,14 @@ def test_task_is_not_guessed_and_fr_is_not_calculated(tmp_path):
     unset = import_recording(path, "Reversal")
     assert unset.summary is None and unset.phase_summary is None
     assert unset.session.events == ()
-    assert "Choose PRL or FR" in data_reasons(unset)["Proportion correct"]
+    assert "Choose PRL, FR, EXT, or PR" in data_reasons(unset)["Proportion correct"]
 
     fr = import_recording(path, "Reversal", mat_task="fr")
     assert fr.summary is None
-    assert data_reasons(fr)["Trials to criterion"] == FR_UNSUPPORTED
+    assert fr.animal_scores
     assert fr.session.metadata["program"] == "FR"
+    assert "PRL choice metrics do not apply" in data_reasons(fr)["Trials to criterion"]
+    assert fr.animal_scores[0].summary.metric("operant.active_presses").value is None
 
 
 def test_compact_and_detailed_export_fill_shared_columns(tmp_path):
@@ -260,7 +262,7 @@ def test_project_saves_the_selected_matlab_task(tmp_path, phase_input):
     )
     assert saved.project.mat_task == "prl"
     assert load_project(target).project.mat_task == "prl"
-    assert json.loads(target.read_text())["schema_version"] == "5"
+    assert json.loads(target.read_text())["schema_version"] == "6"
 
 
 def test_ui_task_list_selects_prl_or_fr(app, tmp_path):
@@ -291,8 +293,10 @@ def test_ui_task_list_selects_prl_or_fr(app, tmp_path):
         wait_until(app, lambda: window._import_worker is None)
         result = window.import_results[path]
         assert result.summary is None
-        assert "not supported yet" in data_reasons(result)["Proportion correct"]
-        assert window.overview.model.row(0).quality == "FR not supported"
+        assert result.animal_scores
+        assert result.animal_scores[0].summary.metric("operant.active_presses").value is None
+        assert "aRL" in data_reasons(result)["Active presses"]
+        assert window.overview.model.row(0).quality == "Unavailable metrics"
     finally:
         window.close()
 

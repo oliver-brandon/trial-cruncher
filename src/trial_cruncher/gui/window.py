@@ -49,6 +49,12 @@ from trial_cruncher.gui.phase_overview import BatchPhaseOverview
 from trial_cruncher.gui.phases import PhaseDialog
 from trial_cruncher.gui.project_worker import ProjectWorker
 from trial_cruncher.gui.review import ReviewPanel
+from trial_cruncher.mat_animals import (
+    FileAnimals,
+    prefill_file,
+    set_animal_count,
+    set_animal_field,
+)
 from trial_cruncher.processing import ImportResult
 from trial_cruncher.projects import PROJECT_SUFFIX, ProjectResult
 from trial_cruncher.source_tracking import SourceCheck
@@ -100,6 +106,7 @@ class MainWindow(QMainWindow):
         self.phase_assignments: dict[Path, str] = {}
         self.metadata_assignments: dict[Path, AnalysisMetadata] = {}
         self.mat_task: str | None = None
+        self.mat_animals: dict[Path, FileAnimals] = {}
         self._web_analysis = False
         self._web_sort_cache = {}
         self._web_analysis_revision = 0
@@ -199,9 +206,12 @@ class MainWindow(QMainWindow):
         self.mat_task_box.addItem("MATLAB task: choose…", None)
         self.mat_task_box.addItem("MATLAB task: PRL", "prl")
         self.mat_task_box.addItem("MATLAB task: FR", "fr")
+        self.mat_task_box.addItem("MATLAB task: EXT", "ext")
+        self.mat_task_box.addItem("MATLAB task: PR", "pr")
         self.mat_task_box.setToolTip(
-            "MATLAB files do not record whether the session was PRL or FR. "
-            "Choose a task, then import. FR is not supported yet."
+            "MATLAB files do not record whether the session was PRL, FR, EXT, or PR. "
+            "Choose a task, then import. Animal ID, phase, and treatment are edited "
+            "on each MATLAB row; the filename only fills them in."
         )
         self.phase_button.setToolTip(
             "Assign phases for all files before import, including hidden rows"
@@ -370,6 +380,8 @@ class MainWindow(QMainWindow):
         if result.files:
             self.invalidate_animal_preview()
         self.selected_files.update(result.files)
+        for path in result.files:
+            self._remember_mat_file(path)
         if result.files:
             self._mark_project_dirty()
         self.overview.set_files(
@@ -474,6 +486,7 @@ class MainWindow(QMainWindow):
     def apply_phase_assignments(self, assignments: dict[Path, str]) -> None:
         self.invalidate_animal_preview()
         self.phase_assignments = assignments
+        self._sync_animal_phases()
         self.review_changed.emit()
         self._mark_project_dirty()
         self.statusBar().showMessage(
@@ -499,6 +512,7 @@ class MainWindow(QMainWindow):
         self.invalidate_animal_preview()
         selected = self._active_batch().current_path()
         self.metadata_assignments = assignments
+        self._sync_animal_treatments()
         self.import_results = {
             path: replace(
                 result,
@@ -520,18 +534,77 @@ class MainWindow(QMainWindow):
 
     def set_mat_task(self, task: str | None) -> None:
         """Record the MATLAB task. Import applies it; the file does not name PRL or FR."""
-        if task not in (None, "prl", "fr"):
-            raise ValueError("MATLAB task must be PRL, FR, or unset.")
+        if task not in (None, "prl", "fr", "ext", "pr"):
+            raise ValueError("MATLAB task must be PRL, FR, EXT, PR, or unset.")
         if self._is_working():
             raise ValueError("Wait for the current operation to finish.")
         index = self.mat_task_box.findData(task)
         if index < 0:
-            raise ValueError("MATLAB task must be PRL, FR, or unset.")
+            raise ValueError("MATLAB task must be PRL, FR, EXT, PR, or unset.")
         if self.mat_task_box.currentIndex() != index:
             self.mat_task_box.setCurrentIndex(index)
         elif self.mat_task != task:
             self.mat_task = task
             self._mark_project_dirty()
+
+    def _remember_mat_file(self, path: Path) -> None:
+        """Prefill a new MATLAB file once. Saved labels and user edits are kept."""
+        if path.suffix.lower() == ".mat" and path not in self.mat_animals:
+            self.mat_animals[path] = prefill_file(path.name, 1)
+
+    def _sync_animal_phases(self) -> None:
+        for path, labels in list(self.mat_animals.items()):
+            if labels.count != 1:
+                continue
+            phase = self.phase_assignments.get(path)
+            if phase != labels.labels[0].phase:
+                self.mat_animals[path] = set_animal_field(labels, 0, "phase", phase)
+
+    def _sync_animal_treatments(self) -> None:
+        for path, labels in list(self.mat_animals.items()):
+            if labels.count != 1:
+                continue
+            treatment = self.metadata_assignments.get(path, AnalysisMetadata()).condition
+            if treatment != labels.labels[0].treatment:
+                self.mat_animals[path] = set_animal_field(labels, 0, "treatment", treatment)
+
+    def _touch_animals(self) -> None:
+        self._mark_project_dirty()
+        self.overview.model.layoutChanged.emit()
+
+    def set_mat_animal_count(self, path: Path, count: int) -> None:
+        if path not in self.selected_files:
+            raise ValueError("That recording is not in the current batch.")
+        if self._is_working():
+            raise ValueError("Wait for the current operation to finish.")
+        current = self.mat_animals.get(path) or prefill_file(path.name, 1)
+        self.mat_animals[path] = set_animal_count(current, path.name, count)
+        self._touch_animals()
+
+    def set_mat_animal_field(self, path: Path, index: int, field: str, value: str | None) -> None:
+        if path not in self.selected_files:
+            raise ValueError("That recording is not in the current batch.")
+        if self._is_working():
+            raise ValueError("Wait for the current operation to finish.")
+        current = self.mat_animals.get(path) or prefill_file(path.name, 1)
+        updated = set_animal_field(current, index, field, value)
+        self.mat_animals[path] = updated
+        if updated.count == 1 and index == 0 and field == "phase":
+            text = updated.labels[0].phase
+            if text:
+                self.phase_assignments[path] = text
+            else:
+                self.phase_assignments.pop(path, None)
+        if updated.count == 1 and index == 0 and field == "treatment":
+            base = self.metadata_assignments.get(path, AnalysisMetadata())
+            replacement = AnalysisMetadata(
+                updated.labels[0].treatment, base.included, base.inclusion_reason
+            )
+            if replacement.is_assigned:
+                self.metadata_assignments[path] = replacement
+            else:
+                self.metadata_assignments.pop(path, None)
+        self._touch_animals()
 
     def _mat_task_changed(self) -> None:
         task = self.mat_task_box.currentData()
@@ -539,10 +612,10 @@ class MainWindow(QMainWindow):
             return
         self.mat_task = task
         self._mark_project_dirty()
-        label = {None: "not selected", "prl": "PRL", "fr": "FR"}[task]
+        label = {None: "not selected", "prl": "PRL", "fr": "FR", "ext": "EXT", "pr": "PR"}[task]
         self.statusBar().showMessage(
             f"MATLAB task is {label}. Import recordings to apply it. "
-            "The MAT file does not record PRL or FR."
+            "The MAT file does not record the task."
         )
 
     @Slot()
@@ -557,7 +630,11 @@ class MainWindow(QMainWindow):
         self.overview.start_import()
         self.review_path(self._active_batch().current_path())
         self._import_worker = ImportWorker(
-            paths, self.phase_assignments, self.metadata_assignments, mat_task=self.mat_task
+            paths,
+            self.phase_assignments,
+            self.metadata_assignments,
+            mat_task=self.mat_task,
+            animals=self.mat_animals,
         )
         self._import_worker.signals.result.connect(self._import_result)
         self._import_worker.signals.progress.connect(self._import_progress)
@@ -865,6 +942,7 @@ class MainWindow(QMainWindow):
         self.selected_files.clear()
         self.phase_assignments.clear()
         self.metadata_assignments.clear()
+        self.mat_animals.clear()
         self._source_hashes.clear()
         self._source_issues.clear()
         self._mark_project_dirty()
@@ -984,6 +1062,7 @@ class MainWindow(QMainWindow):
                 analysis_plan=self.analysis_plan,
                 analysis_sorts=self.analysis_sorts,
                 mat_task=self.mat_task,
+                mat_animals=self.mat_animals,
             )
         )
 
@@ -1029,6 +1108,13 @@ class MainWindow(QMainWindow):
                 self.issue_list.clear()
                 self.extensions.setText(", ".join(project.extensions))
                 self.recursive.setChecked(project.recursive)
+                self.mat_animals = {
+                    source.path: source.mat_animals
+                    for source in project.sources
+                    if source.mat_animals is not None
+                }
+                for source in project.sources:
+                    self._remember_mat_file(source.path)
                 self.mat_task = project.mat_task
                 self.mat_task_box.blockSignals(True)
                 selected = self.mat_task_box.findData(project.mat_task)

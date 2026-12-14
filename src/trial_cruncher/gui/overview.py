@@ -94,6 +94,18 @@ class OverviewRow:
             or any(value is False for value in quality.summary_checks.values())
         )
 
+    def _operant_quality(self) -> str:
+        from trial_cruncher.mat_operant import EXPECTED_BLANK_REASONS
+
+        incomplete = False
+        for animal in self.result.animal_scores:
+            for metric in animal.summary.metrics:
+                if metric.value is None and not EXPECTED_BLANK_REASONS.intersection(metric.reasons):
+                    incomplete = True
+        if incomplete:
+            return "Unavailable metrics"
+        return "Warnings" if self.warnings else "Available"
+
     @property
     def quality(self) -> str:
         if self.result is None:
@@ -102,10 +114,10 @@ class OverviewRow:
             return "Display only"
         if self.result.error or self.result.session is None:
             return "Failed"
+        if self.result.animal_scores:
+            return self._operant_quality()
         if self.result.mat_recording is not None:
             task = self.result.session.metadata.get("mat_task") if self.result.session else None
-            if task == "fr":
-                return "FR not supported"
             if task != "prl":
                 return "Choose task"
         if self.withheld:
@@ -144,6 +156,10 @@ class OverviewRow:
         if column == 1:
             return self.quality
         if column == 2:
+            if result and result.animal_scores:
+                labels = [item.session.subject_id for item in result.animal_scores]
+                if any(labels):
+                    return ", ".join(label or "—" for label in labels)
             return session.subject_id if session else headers.get("Subject") or None
         if column == 3:
             return session.metadata.get("program") if session else headers.get("MSN") or None
@@ -216,7 +232,8 @@ class OverviewRow:
             and self.result.summary is None
         ):
             task = self.result.session.metadata.get("mat_task") if self.result.session else None
-            lines.append(FR_UNSUPPORTED if task == "fr" else CHOOSE_TASK)
+            if not self.result.animal_scores:
+                lines.append(CHOOSE_TASK if task != "fr" else FR_UNSUPPORTED)
         lines += list(self.warnings)
         return "\n".join(lines)
 

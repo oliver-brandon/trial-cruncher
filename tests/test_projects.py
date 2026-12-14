@@ -48,7 +48,13 @@ def test_project_round_trip_setup_hashes_and_duplicate_filenames(phase_input, tm
     data = json.loads(result.path.read_text())
     assert data["analysis_configuration"] == analysis_configuration()
     assert data["discovery"] == {"extensions": [".med", ".txt"], "recursive": True}
-    assert set(data["sources"][0]) == {"path", "phase", "sha256", "analysis_metadata"}
+    assert set(data["sources"][0]) == {
+        "path",
+        "phase",
+        "sha256",
+        "analysis_metadata",
+        "mat_animals",
+    }
     assert not any(key in data for key in ("results", "metrics", "source_text", "events"))
     assert before == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in (a, b)}
 
@@ -459,6 +465,8 @@ def test_legacy_plan_requiring_cohort_does_not_broaden(tmp_path, write_export):
     obj["schema_version"] = "3"
     obj.pop("analysis_sorts")
     obj.pop("mat_task")
+    for item in obj["sources"]:
+        item.pop("mat_animals", None)
     obj["analysis_plan"] = {
         "cohort": "A",
         "definition_version": "1",
@@ -525,6 +533,8 @@ def test_project_version_requires_matching_metadata_and_plan(tmp_path, write_exp
         obj["schema_version"] = "3"
         obj.pop("analysis_sorts")
         obj.pop("mat_task")
+        for item in obj["sources"]:
+            item.pop("mat_animals", None)
         obj["analysis_plan"] = old_plan
         if damage != "new_metadata_in_old":
             obj["sources"][0]["analysis_metadata"] = old_metadata

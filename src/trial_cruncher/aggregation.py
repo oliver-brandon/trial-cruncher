@@ -15,7 +15,7 @@ from trial_cruncher.analysis_plan import VERSION as VERSION
 from trial_cruncher.analysis_plan import AnalysisPlan
 from trial_cruncher.analysis_sort import SHEETS as SHEETS
 from trial_cruncher.compact_results import export_column
-from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
+from trial_cruncher.mat_prl import CHOOSE_TASK
 from trial_cruncher.processing import (
     ImportResult,
     exported_mat_source,
@@ -128,9 +128,14 @@ def _candidates(plan, results, paths, assignments):
             reason = "Med-PC counters are display-only and are excluded from analysis."
         elif a.included is not True:
             reason = a.inclusion_status
+        elif r and r.animal_scores:
+            reason = (
+                "FR, EXT, and PR MATLAB scores stay on the session export. "
+                "They are not part of PRL animal analysis."
+            )
         elif r and r.mat_recording is not None and (not r.summary or not r.phase_summary):
             task = r.session.metadata.get("mat_task") if r.session else None
-            reason = FR_UNSUPPORTED if task == "fr" else CHOOSE_TASK
+            reason = CHOOSE_TASK if task != "prl" else "MATLAB PRL metrics are unavailable."
         elif not r or r.error or not r.session or not r.summary or not r.phase_summary:
             reason = (r.error if r else None) or "Import required"
         elif not all((subject, a.condition, phase)):

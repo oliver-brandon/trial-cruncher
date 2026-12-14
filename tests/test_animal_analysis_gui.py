@@ -85,6 +85,7 @@ def test_legacy_project_empty_condition_opens_metadata_editor(
     data.pop("analysis_sorts", None)
     data.pop("mat_task", None)
     del data["sources"][0]["analysis_metadata"]
+    data["sources"][0].pop("mat_animals", None)
     target.write_text(json.dumps(data))
     before = target.read_bytes()
     w = MainWindow()
