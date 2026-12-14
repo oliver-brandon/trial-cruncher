@@ -137,6 +137,7 @@
       select.onclick = (event) => event.stopPropagation();
       select.onchange = () => call("set_mat_animal", {path: row.path, count: Number(select.value)});
       box.append(select);
+      if (editor.count === 2) box.append(animalTasks(row));
       return box;
     }
     const field = fields[column - 2];
@@ -152,7 +153,28 @@
       input.onchange = () => call("set_mat_animal", {
         path: row.path, index, field, value: input.value
       });
+      if (field === "phase" && label.hint) input.title = label.hint;
       box.append(input);
+    });
+    return box;
+  }
+  function animalTasks(row) {
+    const editor = row.animal_editor;
+    const box = node("div", undefined, "animal-fields");
+    const names = {prl: "PRL", fr: "FR", ext: "EXT", pr: "PR"};
+    const fallback = editor.file_task ? `File default (${names[editor.file_task] || editor.file_task})` : "File default";
+    editor.labels.forEach((label, index) => {
+      const select = node("select");
+      select.setAttribute("aria-label", `Animal ${index + 1} task`);
+      select.append(new Option(fallback, ""));
+      for (const [value, text] of Object.entries(names)) select.append(new Option(text, value));
+      select.value = label.task || "";
+      select.onclick = (event) => event.stopPropagation();
+      select.onchange = () => call("set_mat_animal", {
+        path: row.path, index, field: "task", value: select.value
+      });
+      box.append(select);
+      if (label.hint) box.append(node("span", label.hint, "animal-hint"));
     });
     return box;
   }

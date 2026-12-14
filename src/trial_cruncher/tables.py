@@ -199,7 +199,7 @@ def build_session_table(
                 if summary
                 else None,
                 "metric_diagnostics_json": json_text(asdict(summary.diagnostics))
-                if summary
+                if summary is not None and getattr(summary, "diagnostics", None) is not None
                 else None,
             }
         )
@@ -259,7 +259,7 @@ def build_phase_table(
 ) -> pd.DataFrame:
     rows = []
     for session in sessions:
-        phase = phases.get(session.source_file)
+        phase = _stored(phases, session)
         summary = _stored(summaries, session)
         if phase is None or summary is None:
             continue

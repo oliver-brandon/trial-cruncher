@@ -7,7 +7,7 @@ from pathlib import Path
 
 from trial_cruncher import matlab, phase_metrics, prl_metrics
 from trial_cruncher.analysis_metadata import AnalysisMetadata
-from trial_cruncher.mat_animals import FileAnimals
+from trial_cruncher.mat_animals import FileAnimals, effective_task
 from trial_cruncher.mat_names import parse_mat_filename
 from trial_cruncher.mat_operant import (
     DEFINITION_SET as OPERANT_SET,
@@ -43,8 +43,10 @@ class AnimalScore:
     """One subject scored from a MATLAB file. A two-animal file has two of these."""
 
     session: Session
-    summary: OperantSummary
+    summary: OperantSummary | None
     analysis_metadata: AnalysisMetadata
+    prl_summary: PRLSessionSummary | None = None
+    phase_summary: PhaseSummary | None = None
 
 
 @dataclass(frozen=True)
@@ -116,7 +118,11 @@ def import_recording(
         return import_medpc_file(path, phase, annotation)
     try:
         mat = matlab.read_mat_recording(path)
-        if mat_task in ("fr", "ext", "pr"):
+        count = animals.count if animals is not None else 1
+        tasks = [effective_task(mat_task, animals, index) for index in range(count)]
+        if any(item in ("fr", "ext", "pr") for item in tasks):
+            if any(item == "prl" for item in tasks):
+                return _import_mixed(path, mat, mat_task, phase, annotation, animals)
             return _import_operant(path, mat, mat_task, phase, annotation, animals)
         labels = animals.labels if animals is not None else None
         use_name = labels is None
@@ -125,15 +131,17 @@ def import_recording(
             phase = animals.labels[0].phase
         if animals is not None and (animals.count == 2 or "0.treatment" in animals.edited):
             annotation = _annotation_for(annotation, animals.labels[0].treatment)
+        # CL1/IL1/Pe1 are not split by animal. Two PRL animals stay one session.
+        scored_as = "prl" if tasks and all(item == "prl" for item in tasks) else mat_task
         session = normalize_mat_session(
             mat,
-            task=mat_task,
+            task=scored_as,
             phase=phase,
             filename=path.name,
             subject_id=subject,
             subject_from_name=use_name,
         )
-        if animals is not None and animals.count == 2 and mat_task == "prl":
+        if animals is not None and animals.count == 2 and scored_as == "prl":
             session = replace(
                 session,
                 warnings=session.warnings
@@ -143,7 +151,7 @@ def import_recording(
                 ),
             )
         summary = phase_summary = None
-        if mat_task == "prl":
+        if scored_as == "prl":
             summary, phase_summary = calculate_prl_summaries(session, phase)
             phase_summary = replace(phase_summary, config=mat_phase_config(phase))
     except (OSError, ValueError) as exc:
@@ -159,29 +167,129 @@ def import_recording(
     )
 
 
-def _import_operant(path, mat, task, phase, annotation, animals):
-    """Score channel a, and channel b when the file is marked as two animals."""
+def _animal_phase(animals, index, phase):
     count = animals.count if animals is not None else 1
-    labels = animals.labels if animals is not None else parse_mat_filename(path.name, animals=count)
+    label = animals.labels[index] if animals is not None else None
+    if animals is not None and (count == 2 or f"{index}.phase" in animals.edited):
+        return label.phase
+    return phase
+
+
+def _animal_treatment(animals, index, annotation):
+    count = animals.count if animals is not None else 1
+    if animals is not None and (count == 2 or f"{index}.treatment" in animals.edited):
+        return animals.labels[index].treatment
+    return annotation.condition
+
+
+def _labels_for(path, animals):
+    count = animals.count if animals is not None else 1
+    if animals is not None:
+        return animals.labels
+    return parse_mat_filename(path.name, animals=count)
+
+
+def _score_prl_animal(mat, path, animals, index, phase, annotation, file_task):
+    label = _labels_for(path, animals)[index]
+    animal_phase = _animal_phase(animals, index, phase)
+    treatment = _animal_treatment(animals, index, annotation)
+    subject_from_name = animals is None
+    session = normalize_mat_session(
+        mat,
+        task="prl",
+        phase=animal_phase,
+        filename=path.name,
+        subject_id=None if subject_from_name else label.subject_id,
+        subject_from_name=subject_from_name,
+    )
+    channel = "ab"[index]
+    session = replace(
+        session,
+        session_id=channel,
+        metadata={
+            **session.metadata,
+            "mat_channel": channel,
+            "mat_animal_index": index,
+            "mat_file_task": file_task,
+        },
+    )
+    summary, phase_summary = calculate_prl_summaries(session, animal_phase)
+    phase_summary = replace(phase_summary, config=mat_phase_config(animal_phase))
+    return AnimalScore(
+        session,
+        None,
+        _annotation_for(annotation, treatment),
+        prl_summary=summary,
+        phase_summary=phase_summary,
+    )
+
+
+def _import_operant(path, mat, task, phase, annotation, animals):
+    """Score channel a, and channel b when the file is marked as two animals.
+
+    Each animal uses its own task when a two-animal file overrides the file task.
+    """
+    labels = _labels_for(path, animals)
     scores = []
     for index, label in enumerate(labels):
-        if animals is not None and (count == 2 or f"{index}.phase" in animals.edited):
-            animal_phase = label.phase
-        else:
-            animal_phase = phase
-        treatment = annotation.condition
-        if animals is not None and (count == 2 or f"{index}.treatment" in animals.edited):
-            treatment = label.treatment
+        animal_task = effective_task(task, animals, index)
+        if animal_task not in ("fr", "ext", "pr"):
+            raise ValueError("Each scored animal needs an FR, EXT, or PR task.")
         session, summary = score_operant_channel(
             mat,
-            task=task,
+            task=animal_task,
             channel="ab"[index],
-            phase=animal_phase,
+            phase=_animal_phase(animals, index, phase),
             subject_id=label.subject_id,
             filename=path.name,
             animal_index=index,
+            file_task=task,
         )
-        scores.append(AnimalScore(session, summary, _annotation_for(annotation, treatment)))
+        scores.append(
+            AnimalScore(
+                session,
+                summary,
+                _annotation_for(annotation, _animal_treatment(animals, index, annotation)),
+            )
+        )
+    first = scores[0]
+    return ImportResult(
+        path,
+        session=first.session,
+        analysis_metadata=first.analysis_metadata,
+        mat_recording=mat,
+        animal_scores=tuple(scores),
+    )
+
+
+def _import_mixed(path, mat, task, phase, annotation, animals):
+    """Score a two-animal file whose animals do not share one protocol."""
+    scores = []
+    for index in range(animals.count):
+        animal_task = effective_task(task, animals, index)
+        if animal_task == "prl":
+            scores.append(_score_prl_animal(mat, path, animals, index, phase, annotation, task))
+        elif animal_task in ("fr", "ext", "pr"):
+            label = animals.labels[index]
+            session, summary = score_operant_channel(
+                mat,
+                task=animal_task,
+                channel="ab"[index],
+                phase=_animal_phase(animals, index, phase),
+                subject_id=label.subject_id,
+                filename=path.name,
+                animal_index=index,
+                file_task=task,
+            )
+            scores.append(
+                AnimalScore(
+                    session,
+                    summary,
+                    _annotation_for(annotation, _animal_treatment(animals, index, annotation)),
+                )
+            )
+        else:
+            raise ValueError("Choose a MATLAB task for each animal before import.")
     first = scores[0]
     return ImportResult(
         path,
@@ -277,33 +385,68 @@ def resolved_mat_source_differs(selected: Path, recorded: Path, digest: str | No
         return False
 
 
-def _validate_operant(result: ImportResult, mat, task: str) -> None:
+def _validate_operant_animal(animal: AnimalScore, mat, task: str) -> None:
+    session = animal.session
+    summary = animal.summary
     expected = metric_names(task)
-    channels = []
+    if (
+        summary is None
+        or animal.prl_summary is not None
+        or session.metadata.get("mat_task") != task
+        or session.metadata.get("normalizer_version") != OPERANT_NORMALIZER_VERSION
+        or session.metadata.get("raw_mat") != mat.record()
+        or session.source_file != mat.source_file
+        or summary.definition_set != OPERANT_SET
+        or summary.definition_version != OPERANT_VERSION
+        or summary.eligibility_policy != OPERANT_POLICY
+        or tuple(metric.name for metric in summary.metrics) != expected
+        or any(metric.definition_version != OPERANT_VERSION for metric in summary.metrics)
+    ):
+        raise ValueError(
+            "MATLAB operant interpretation has changed; re-import before analysis or export."
+        )
+
+
+def _validate_prl_animal(animal: AnimalScore, mat) -> None:
+    session = animal.session
+    summary = animal.prl_summary
+    phase = animal.phase_summary
+    if (
+        animal.summary is not None
+        or summary is None
+        or phase is None
+        or session.metadata.get("mat_task") != "prl"
+        or session.metadata.get("normalizer_version") != MAT_NORMALIZER_VERSION
+        or session.metadata.get("raw_mat") != mat.record()
+        or summary.definition_set != prl_metrics.DEFINITION_SET
+        or summary.definition_version != prl_metrics.DEFINITION_VERSION
+        or tuple(metric.name for metric in summary.metrics) != tuple(prl_metrics.MAT_METRIC_LABELS)
+        or phase.config != mat_phase_config(phase.config.phase)
+        or phase.source_file != session.source_file
+        or phase.source_sha256 != mat.source_sha256
+    ):
+        raise ValueError(
+            "MATLAB PRL interpretation has changed; re-import before analysis or export."
+        )
+
+
+def _validate_scored_animals(result: ImportResult, mat) -> None:
     if result.summary is not None or result.phase_summary is not None or not result.animal_scores:
-        raise ValueError("MATLAB operant scores are inconsistent; re-import the recording.")
+        raise ValueError("MATLAB animal scores are inconsistent; re-import the recording.")
     if result.session != result.animal_scores[0].session:
-        raise ValueError("MATLAB operant scores are inconsistent; re-import the recording.")
+        raise ValueError("MATLAB animal scores are inconsistent; re-import the recording.")
+    channels = []
     for animal in result.animal_scores:
-        session = animal.session
-        summary = animal.summary
-        if (
-            session.metadata.get("mat_task") != task
-            or session.metadata.get("normalizer_version") != OPERANT_NORMALIZER_VERSION
-            or session.metadata.get("raw_mat") != mat.record()
-            or session.source_file != mat.source_file
-            or summary.definition_set != OPERANT_SET
-            or summary.definition_version != OPERANT_VERSION
-            or summary.eligibility_policy != OPERANT_POLICY
-            or tuple(metric.name for metric in summary.metrics) != expected
-            or any(metric.definition_version != OPERANT_VERSION for metric in summary.metrics)
-        ):
-            raise ValueError(
-                "MATLAB operant interpretation has changed; re-import before analysis or export."
-            )
-        channels.append(session.metadata.get("mat_channel"))
+        task = animal.session.metadata.get("mat_task")
+        if task in ("fr", "ext", "pr"):
+            _validate_operant_animal(animal, mat, task)
+        elif task == "prl":
+            _validate_prl_animal(animal, mat)
+        else:
+            raise ValueError("MATLAB animal scores are inconsistent; re-import the recording.")
+        channels.append(animal.session.metadata.get("mat_channel"))
     if channels not in (["a"], ["a", "b"]):
-        raise ValueError("MATLAB operant scores are inconsistent; re-import the recording.")
+        raise ValueError("MATLAB animal scores are inconsistent; re-import the recording.")
 
 
 def validate_reviewed_result(result: ImportResult) -> None:
@@ -324,9 +467,11 @@ def validate_reviewed_result(result: ImportResult) -> None:
             or task not in (None, "prl", "fr", "ext", "pr")
         ):
             raise ValueError("MAT recording metadata is inconsistent; re-import the recording.")
-        if task in ("fr", "ext", "pr"):
-            _validate_operant(result, mat, task)
+        if result.animal_scores:
+            _validate_scored_animals(result, mat)
             return
+        if task in ("fr", "ext", "pr"):
+            raise ValueError("MATLAB animal scores are inconsistent; re-import the recording.")
         if task != "prl":
             if (
                 result.summary is not None

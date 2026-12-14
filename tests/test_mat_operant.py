@@ -9,7 +9,7 @@ from scipy.io import savemat
 from trial_cruncher.compact_results import data_reasons, data_values
 from trial_cruncher.exporters import export_import_results
 from trial_cruncher.mat_animals import prefill_file, set_animal_count, set_animal_field
-from trial_cruncher.mat_names import parse_mat_filename
+from trial_cruncher.mat_names import parse_mat_filename, phase_task_hint
 from trial_cruncher.mat_operant import PR_RATIOS, breakpoint_for
 from trial_cruncher.medpc_session import display_cards, operant_cross_check
 from trial_cruncher.processing import import_medpc_file, import_recording
@@ -304,6 +304,96 @@ def test_cross_check_flags_mismatches_and_skips_the_fr_off_by_one(tmp_path):
     assert [row["Source file"] for row in exported] == [str(mat.resolve())]
     manifest = json.loads((folder / "manifest.json").read_text())
     assert {item["status"] for item in manifest["inputs"]} == {"exported", "display_only"}
+
+
+def test_phase_names_do_not_choose_the_task():
+    assert phase_task_hint("Ext1", "fr") == "Phase Ext1 looks like EXT, not FR."
+    assert phase_task_hint("FR1-3", "fr") is None
+    assert phase_task_hint("Treatment", "ext") is None
+    assert phase_task_hint("PRL", "fr") == "Phase PRL looks like PRL, not FR."
+
+
+def test_mixed_fr_and_ext_file_uses_each_animals_task_and_saves_the_override(tmp_path):
+    path = tmp_path / "2222_FR1-3_Treatment_3333_Ext1_Treatment.mat"
+    _write(
+        path,
+        {
+            "aHL_": _pulse([10.0], [70.0]),
+            "aRL_": _pulse([12.0, 14.0, 16.0, 18.0]),
+            "aLL_": _pulse([]),
+            "aRw_": _pulse([12.0, 16.0]),
+            "bHL_": _pulse([10.0], [70.0]),
+            "bRL_": _pulse([12.0, 20.0, 30.0]),
+            "bLL_": _pulse([15.0]),
+            "bRw_": _pulse([12.0]),
+        },
+    )
+    labels = prefill_file(path.name, 2)
+    both_fr = import_recording(path, mat_task="fr", animals=labels)
+    # Ext1 is only a phase label, so animal 2 is still FR until an override is set.
+    assert both_fr.animal_scores[1].session.metadata["mat_task"] == "fr"
+    assert _row(both_fr, both_fr.animal_scores[1])["Rewards"] == 1
+
+    edited = set_animal_field(labels, 1, "task", "ext")
+    mixed = import_recording(path, mat_task="fr", animals=edited)
+    fr_animal, ext_animal = mixed.animal_scores
+    assert fr_animal.session.metadata["mat_task"] == "fr"
+    assert fr_animal.session.metadata["mat_file_task"] == "fr"
+    assert ext_animal.session.metadata["mat_task"] == "ext"
+    assert ext_animal.session.metadata["phase"] == "Ext1"
+    assert _row(mixed, fr_animal)["Rewards"] == 2
+    assert _row(mixed, fr_animal)["Active presses"] == 4
+    assert _row(mixed, ext_animal)["Active presses"] == 3
+    assert _row(mixed, ext_animal)["Inactive presses"] == 1
+    assert _row(mixed, ext_animal)["Rewards"] is None
+    assert data_reasons(mixed, ext_animal)["Rewards"] == "Extinction does not score rewards."
+
+    project = tmp_path / "mixed.tcproj.json"
+    save_project(
+        project,
+        [path],
+        {},
+        {},
+        extensions=[".mat"],
+        recursive=False,
+        mat_task="fr",
+        mat_animals={path: edited},
+    )
+    loaded = load_project(project).project
+    assert loaded.mat_task == "fr"
+    assert loaded.sources[0].mat_animals.labels[0].task is None
+    assert loaded.sources[0].mat_animals.labels[1].task == "ext"
+    again = import_recording(path, mat_task=loaded.mat_task, animals=loaded.sources[0].mat_animals)
+    assert again.animal_scores[1].session.metadata["mat_task"] == "ext"
+
+    fr_medpc = _medpc(
+        tmp_path / "fr.txt",
+        "Acquisition nosepoke pellet",
+        [4, 0, 0, 0, 0, 0, 2],
+        A=1,
+    )
+    fr_medpc.write_text(fr_medpc.read_text().replace("Subject: M17", "Subject: 2222"))
+    ext_medpc = _medpc(tmp_path / "ext.txt", "Extinction nosepoke pellet", [3, 1, 0])
+    ext_medpc.write_text(ext_medpc.read_text().replace("Subject: M17", "Subject: 3333"))
+    fr_result = import_medpc_file(fr_medpc)
+    ext_result = import_medpc_file(ext_medpc)
+    assert operant_cross_check(fr_result.medpc_display, fr_animal.session)["status"] == "match"
+    assert operant_cross_check(ext_result.medpc_display, ext_animal.session)["status"] == "match"
+    # The extinction animal is not compared as if it were FR.
+    assert (
+        operant_cross_check(fr_result.medpc_display, ext_animal.session)["status"] == "not_compared"
+    )
+    cards = {
+        card["source_file"]: card
+        for card in display_cards({path: mixed, fr_medpc: fr_result, ext_medpc: ext_result}, path)
+    }
+    assert cards["fr.txt"]["mat_cross_check"]["status"] == "match"
+    assert cards["ext.txt"]["mat_cross_check"]["status"] == "match"
+
+    folder = export_import_results({path: mixed}, [path], tmp_path, profile="compact")
+    with (folder / "data.csv").open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [(row["ID"], row["Rewards"]) for row in rows] == [("2222", "2"), ("3333", "")]
 
 
 def test_prl_subject_override_does_not_split_the_session(tmp_path):

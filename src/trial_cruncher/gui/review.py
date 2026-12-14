@@ -190,22 +190,29 @@ class ReviewPanel(QWidget):
 
     def _show_operant(self, result: ImportResult) -> None:
         from trial_cruncher.mat_operant import METRIC_LABELS as OPERANT_LABELS
+        from trial_cruncher.prl_metrics import SESSION_METRIC_LABELS
 
         states = {
             "available": "Available",
             "available_with_warnings": "Available with warnings",
             "unavailable": "Unavailable",
         }
-        rows = [
-            (animal, metric) for animal in result.animal_scores for metric in animal.summary.metrics
-        ]
+
+        rows = []
+        for animal in result.animal_scores:
+            if animal.summary is not None:
+                rows.extend((animal, metric, OPERANT_LABELS) for metric in animal.summary.metrics)
+            elif animal.prl_summary is not None:
+                rows.extend(
+                    (animal, metric, SESSION_METRIC_LABELS) for metric in animal.prl_summary.metrics
+                )
         self.metric_table.setRowCount(len(rows))
         several = len(result.animal_scores) > 1
-        for row, (animal, metric) in enumerate(rows):
+        for row, (animal, metric, labels) in enumerate(rows):
             value = display(metric.value)
             if isinstance(metric.value, float):
                 value = f"{metric.value:.4f}"
-            name = OPERANT_LABELS[metric.name]
+            name = labels[metric.name]
             if several:
                 name = f"{animal.session.subject_id or animal.session.session_id} · {name}"
             fields = (name, value, metric.unit, states[metric.status], "\n".join(metric.reasons))

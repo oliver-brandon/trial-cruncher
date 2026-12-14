@@ -5,7 +5,8 @@ from typing import Any
 
 from trial_cruncher.mat_names import AnimalPrefill, parse_mat_filename
 
-LABEL_FIELDS = ("subject_id", "phase", "treatment")
+LABEL_FIELDS = ("subject_id", "phase", "treatment", "task")
+ANIMAL_TASKS = frozenset({"prl", "fr", "ext", "pr"})
 MAX_LABEL_LENGTH = 200
 
 
@@ -40,15 +41,40 @@ class FileAnimals:
                     "subject_id": label.subject_id,
                     "phase": label.phase,
                     "treatment": label.treatment,
+                    "task": label.task,
                 }
                 for label in self.labels
             ],
         }
 
 
+def effective_task(file_task: str | None, animals: FileAnimals | None, index: int) -> str | None:
+    """File task, unless this animal in a two-animal file has its own override.
+
+    A phase label never selects the task.
+    """
+    if animals is not None and animals.count == 2 and 0 <= index < len(animals.labels):
+        return animals.labels[index].task or file_task
+    return file_task
+
+
 def prefill_file(filename: str, count: int = 1) -> FileAnimals:
     """Build labels from the filename. Nothing is marked as a user edit."""
     return FileAnimals(count, parse_mat_filename(filename, animals=count))
+
+
+def _task(value: str | None) -> str | None:
+    """Blank clears the override. Anything else must be PRL, FR, EXT, or PR."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("MATLAB animal task must be PRL, FR, EXT, PR, or blank.")
+    text = value.strip().casefold()
+    if not text:
+        return None
+    if text not in ANIMAL_TASKS:
+        raise ValueError("MATLAB animal task must be PRL, FR, EXT, PR, or blank.")
+    return text
 
 
 def _clean(value: str | None) -> str | None:
@@ -91,7 +117,8 @@ def set_animal_field(
     if field not in LABEL_FIELDS or not 0 <= index < current.count:
         raise ValueError("Unknown MATLAB animal field.")
     labels = list(current.labels)
-    labels[index] = replace(labels[index], **{field: _clean(value)})
+    cleaned = _task(value) if field == "task" else _clean(value)
+    labels[index] = replace(labels[index], **{field: cleaned})
     return FileAnimals(current.count, tuple(labels), current.edited | {f"{index}.{field}"})
 
 
@@ -106,13 +133,17 @@ def file_animals_from_dict(value: Any) -> FileAnimals:
         raise ValueError("MATLAB animal labels must cover one or two animals.")
     labels = []
     for item in value["labels"]:
-        if not isinstance(item, dict) or set(item) != set(LABEL_FIELDS):
+        if not isinstance(item, dict) or set(item) not in (
+            set(LABEL_FIELDS),
+            set(LABEL_FIELDS) - {"task"},
+        ):
             raise ValueError("Invalid MATLAB animal label.")
         labels.append(
             AnimalPrefill(
                 _clean(item["subject_id"]),
                 _clean(item["phase"]),
                 _clean(item["treatment"]),
+                _task(item.get("task")),
             )
         )
     edited = value["edited"]

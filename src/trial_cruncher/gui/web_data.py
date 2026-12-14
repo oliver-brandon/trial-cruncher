@@ -19,6 +19,8 @@ from trial_cruncher.compact_results import (
     trial_values,
 )
 from trial_cruncher.gui.window import MainWindow
+from trial_cruncher.mat_animals import effective_task
+from trial_cruncher.mat_names import phase_task_hint
 from trial_cruncher.medpc_session import display_cards, paired_paths
 from trial_cruncher.processing import ImportResult
 
@@ -49,17 +51,20 @@ def _animal_editor(window: MainWindow, path: Path) -> dict | None:
     labels = window.mat_animals.get(path)
     if labels is None:
         return None
-    return {
-        "count": labels.count,
-        "labels": [
+    file_task = window.mat_task
+    rows = []
+    for index, label in enumerate(labels.labels):
+        chosen = effective_task(file_task, labels, index)
+        rows.append(
             {
                 "subject_id": label.subject_id or "",
                 "phase": label.phase or "",
                 "treatment": label.treatment or "",
+                "task": label.task or "",
+                "hint": phase_task_hint(label.phase, chosen) or "",
             }
-            for label in labels.labels
-        ],
-    }
+        )
+    return {"count": labels.count, "file_task": file_task or "", "labels": rows}
 
 
 def _bounds(offset: int, limit: int) -> tuple[int, int]:

@@ -147,6 +147,7 @@ def score_operant_channel(
     subject_id: str | None,
     filename: str,
     animal_index: int,
+    file_task: str | None = None,
 ) -> tuple[Session, OperantSummary]:
     """Score one animal from one channel of stores. ``task`` is fr, ext, or pr."""
     if task not in TASKS:
@@ -285,6 +286,7 @@ def score_operant_channel(
         "format": "tdt_mat",
         "program": {"fr": "FR", "ext": "EXT", "pr": "PR"}[task],
         "mat_task": task,
+        "mat_file_task": file_task if file_task is not None else task,
         "mat_channel": channel,
         "mat_animal_index": animal_index,
         "normalizer_version": NORMALIZER_VERSION,

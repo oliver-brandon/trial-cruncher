@@ -112,7 +112,10 @@ _OPERANT_COLUMNS = {label: name for name, label in OPERANT_LABELS.items()}
 
 
 def _metrics(result: ImportResult, animal: AnimalScore | None) -> dict[str, MetricResult]:
-    if animal is not None:
+    if animal is not None and animal.prl_summary is not None:
+        phase = animal.phase_summary.metrics if animal.phase_summary else ()
+        return {metric.name: metric for metric in (*animal.prl_summary.metrics, *phase)}
+    if animal is not None and animal.summary is not None:
         return {metric.name: metric for metric in animal.summary.metrics}
     session = result.summary.metrics if result.summary else ()
     phase = result.phase_summary.metrics if result.phase_summary else ()
@@ -133,7 +136,13 @@ def data_values(result: ImportResult, animal: AnimalScore | None = None) -> tupl
     """
     chosen = _selected_animal(result, animal)
     metrics = _metrics(result, chosen)
-    phase = None if chosen is not None else result.phase_summary
+    phase = (
+        chosen.phase_summary
+        if chosen is not None and chosen.prl_summary is not None
+        else None
+        if chosen is not None
+        else result.phase_summary
+    )
     session = chosen.session if chosen is not None else result.session
     treatment = (
         chosen.analysis_metadata.condition
@@ -147,7 +156,11 @@ def data_values(result: ImportResult, animal: AnimalScore | None = None) -> tupl
         "Trials to criterion": phase.diagnostics.criterion_choice_ordinal if phase else None,
     }
     for column, name in _METRIC_NAMES.items():
-        if column == "Trials/min" and result.mat_recording is not None and chosen is None:
+        if (
+            column == "Trials/min"
+            and result.mat_recording is not None
+            and (chosen is None or chosen.prl_summary is not None)
+        ):
             name = MAT_RATE
         metric = metrics.get(name)
         values[column] = metric.value if metric else None
@@ -157,12 +170,40 @@ def data_values(result: ImportResult, animal: AnimalScore | None = None) -> tupl
     return tuple(values[column] for column in DATA_COLUMNS)
 
 
+def _prl_reasons(result: ImportResult, animal: AnimalScore) -> dict[str, str]:
+    metrics = _metrics(result, animal)
+    reasons: dict[str, str] = {}
+    for column, name in _METRIC_NAMES.items():
+        if column == "Trials/min":
+            name = MAT_RATE
+        metric = metrics.get(name)
+        if metric is None or metric.value is None:
+            reasons[column] = (
+                "; ".join(metric.reasons) if metric and metric.reasons else "Metric unavailable."
+            )
+    phase = animal.phase_summary
+    if phase is None or phase.diagnostics.criterion_choice_ordinal is None:
+        reasons["Trials to criterion"] = (
+            "Criterion of three consecutive correct choices was not reached."
+            if phase is not None and phase.diagnostics.criterion_reached is False
+            else "; ".join(phase.metrics[0].reasons)
+            if phase is not None and phase.metrics[0].reasons
+            else "Criterion unavailable."
+        )
+    return reasons
+
+
 def data_reasons(result: ImportResult, animal: AnimalScore | None = None) -> dict[str, str]:
     """Explain unavailable values independently for each displayed column."""
     from trial_cruncher.mat_prl import CHOOSE_TASK
 
     chosen = _selected_animal(result, animal)
     task = result.session.metadata.get("mat_task") if result.session else None
+    if chosen is not None and chosen.prl_summary is not None:
+        reasons = _prl_reasons(result, chosen)
+        for column in _OPERANT_COLUMNS:
+            reasons[column] = "This animal was scored as PRL."
+        return reasons
     if chosen is not None:
         reasons = dict.fromkeys((*_METRIC_NAMES, TRIALS_TO_CRITERION), _NOT_PRL)
         metrics = _metrics(result, chosen)

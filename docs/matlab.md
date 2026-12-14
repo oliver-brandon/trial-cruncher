@@ -129,6 +129,12 @@ reward store has events. The breakpoint is the last completed step in
 `1, 2, 3, 5, 8, 12, 18, 27, 40, 60, 90, 135, 200, 300, 450, 675, 1000`, indexed
 by the reward count. Zero rewards leaves the breakpoint blank.
 
+The file's MATLAB task is the default for every animal. On a two-animal row,
+each animal can override that default to PRL, FR, EXT, or PR. The phase text
+stays a label and never selects the task. If the phase label obviously names a
+different protocol, the row shows a short hint. Exports, metrics, and the
+Med-PC cross-check use each animal's effective task.
+
 A paired Med-PC file (same subject and date) is compared in **Med-PC session
 info**. FR and PR compare active presses with `E(0)+E(1)+E(2)`, inactive presses
 with `E(3)+E(4)+E(5)`, and rewards with `E(6)`. EXT compares active presses with

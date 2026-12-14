@@ -99,7 +99,12 @@ class OverviewRow:
 
         incomplete = False
         for animal in self.result.animal_scores:
-            for metric in animal.summary.metrics:
+            metrics = animal.summary.metrics if animal.summary is not None else ()
+            if animal.prl_summary is not None and any(
+                metric.value is None for metric in animal.prl_summary.metrics
+            ):
+                incomplete = True
+            for metric in metrics:
                 if metric.value is None and not EXPECTED_BLANK_REASONS.intersection(metric.reasons):
                     incomplete = True
         if incomplete:

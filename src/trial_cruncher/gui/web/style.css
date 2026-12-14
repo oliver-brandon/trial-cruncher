@@ -545,6 +545,7 @@ dialog::backdrop { background: #070a14b8; }
 .animal-cell { overflow: visible; text-overflow: clip; }
 .animal-file, .animal-fields { display: flex; flex-direction: column; gap: 4px; }
 .animal-cell input, .animal-cell select { width: 100%; min-height: 28px; }
+.animal-hint { color: var(--muted); font-size: 11px; line-height: 1.3; }
 .medpc-card.mismatch { border-color: var(--warning); }
 .medpc-mismatch { color: var(--warning); }
 

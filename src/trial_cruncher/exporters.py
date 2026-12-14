@@ -245,7 +245,9 @@ def export_import_results(
                     sessions.append(animal.session)
                     key = (animal.session.source_file, animal.session.session_id)
                     annotations[key] = animal.analysis_metadata
-                    summaries[key] = animal.summary
+                    summaries[key] = animal.summary or animal.prl_summary
+                    if animal.phase_summary is not None:
+                        phases[key] = animal.phase_summary
             else:
                 sessions.append(session)
                 annotations[session.source_file] = annotation
@@ -286,7 +288,8 @@ def export_import_results(
         if result and result.mat_recording is not None:
             item["source_sha256"] = result.source_sha256
             item["format"] = "tdt_mat"
-            item["mat_task"] = result.session.metadata.get("mat_task") if result.session else None
+            recorded = result.session.metadata if result.session else {}
+            item["mat_task"] = recorded.get("mat_file_task", recorded.get("mat_task"))
             item["mat_recording"] = result.mat_recording.record()
         inputs.append(item)
     display_rows = _medpc_display_rows(results, paths) if profile == "detailed" else []

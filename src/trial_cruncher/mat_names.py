@@ -5,6 +5,7 @@ values. Callers show them as editable fields and keep user edits across a repars
 Change ``TWO_ANIMAL_FIELDS`` to adjust the two-animal pattern in one place.
 """
 
+import re
 from dataclasses import dataclass
 
 from trial_cruncher.mat_prl import subject_from_filename
@@ -22,6 +23,37 @@ class AnimalPrefill:
     subject_id: str | None = None
     phase: str | None = None
     treatment: str | None = None
+    # None means "use the file's MATLAB task". The filename parser never sets this.
+    task: str | None = None
+
+
+# A phase label can look like a protocol. The first token is checked in this order
+# so "PRL" is not read as "PR" and "Ext1" is not read as a word that merely contains "ext".
+_PHASE_TASKS = (("prl", "prl"), ("ext", "ext"), ("fr", "fr"), ("pr", "pr"))
+_TASK_NAMES = {"prl": "PRL", "fr": "FR", "ext": "EXT", "pr": "PR"}
+
+
+def implied_task(phase: str | None) -> str | None:
+    """Return prl, fr, ext, or pr when the phase label obviously names one.
+
+    ``FR1-3`` and ``Ext1`` match. Ordinary labels such as Treatment do not.
+    This never chooses a task; callers only use it for a hint.
+    """
+    if not phase:
+        return None
+    token = re.split(r"[^A-Za-z0-9]+", phase.strip(), maxsplit=1)[0].casefold()
+    for prefix, task in _PHASE_TASKS:
+        if token == prefix or (token.startswith(prefix) and token[len(prefix) :].isdigit()):
+            return task
+    return None
+
+
+def phase_task_hint(phase: str | None, task: str | None) -> str | None:
+    """A short note when the phase label names a different protocol than ``task``."""
+    implied = implied_task(phase)
+    if implied is None or task is None or implied == task:
+        return None
+    return f"Phase {phase} looks like {_TASK_NAMES[implied]}, not {_TASK_NAMES[task]}."
 
 
 def _stem(filename: str) -> str:
