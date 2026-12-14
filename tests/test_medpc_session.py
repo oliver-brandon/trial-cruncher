@@ -410,6 +410,32 @@ def test_review_panel_shows_display_counters_without_metric_rows(app):
         window.close()
 
 
+def test_reader_warnings_remain_on_a_complete_display_session(tmp_path, capsys):
+    path = _write_counts(
+        tmp_path,
+        "FP cocaine Acquisition nosepoke pellet",
+        [1, 0, 0, 0, 0, 0, 1, 0],
+        A=1,
+        B=100,
+        C=10,
+        P=0,
+        D=0,
+    )
+    path.write_text(path.read_text() + "Q:\n  0: 1\n  5: 2\n")
+    raw = MedPCReader().read(path)
+    info = interpret_display(raw)
+    assert any("not contiguous" in warning for warning in raw["warnings"])
+    assert all(warning in info.warnings for warning in raw["warnings"])
+    assert _values(info)["E(0)"] == "1"
+    assert _values(info)["E(6)"] == "1"
+
+    from trial_cruncher.cli import main
+
+    assert main(["--inspect-medpc", str(path)]) == 2
+    payload = json.loads(capsys.readouterr().out)
+    assert any("not contiguous" in warning for warning in payload["warnings"])
+
+
 def test_missing_counter_is_unavailable_and_does_not_crash(tmp_path):
     path = _write_counts(tmp_path, "FP cocaine Extinction nosepoke pellet", [4], D=Decimal("3"))
     info = interpret_display(MedPCReader().read(path))

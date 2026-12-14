@@ -241,7 +241,9 @@ def interpret_display(raw: Mapping[str, Any]) -> MedPCDisplay | None:
     tokens = set(_TOKEN.findall(program.casefold()))
     response = cast("Response | None", _named_trait(tokens, "nosepoke", "lever"))
     reward = cast("Reward | None", _named_trait(tokens, "pellet", "infusion"))
-    warnings: list[str] = []
+    warnings: list[str] = [
+        warning for warning in raw.get("warnings", ()) if isinstance(warning, str)
+    ]
     counters = {"FR": _fr_counters, "PR": _pr_counters, "EXT": _ext_counters}[protocol](
         raw, warnings
     )

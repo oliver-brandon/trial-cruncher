@@ -130,8 +130,10 @@ def import_medpc_file(
         raw = MedPCReader().read(path)
         display = interpret_display(raw)
         if display is not None:
+            reported = set(raw["warnings"])
             for warning in display.warnings:
-                logger.warning(warning, extra={"path": path, "operation": "import_medpc"})
+                if warning not in reported:
+                    logger.warning(warning, extra={"path": path, "operation": "import_medpc"})
             return ImportResult(path, raw=raw, medpc_display=display, analysis_metadata=annotation)
         (session,) = PRLNormalizer().normalize(raw, path)
         summary, phase_summary = calculate_prl_summaries(session, phase)

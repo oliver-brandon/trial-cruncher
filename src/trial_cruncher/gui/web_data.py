@@ -145,6 +145,7 @@ def compact_batch(window: MainWindow, offset: int, limit: int) -> dict:
     )
     missing = [r for r in records if r[1][column] is None]
     records = present + missing
+    pairs = paired_paths(window.import_results)
     rows = []
     for entry, values, usable in records[offset : offset + limit]:
         reasons = data_reasons(entry.result) if usable else {}
@@ -167,7 +168,7 @@ def compact_batch(window: MainWindow, offset: int, limit: int) -> dict:
                 "cells": cells,
                 "state_detail": entry.source_issue
                 or (entry.result.error if entry.result else "")
-                or _pairing_note(window, entry.path),
+                or _pairing_note(entry.result, pairs.get(entry.path, ())),
                 "tooltips": [
                     str(entry.path),
                     entry.tooltip(1),
@@ -297,11 +298,9 @@ def _mat_section(window: MainWindow, section: str, offset: int, limit: int) -> d
     }
 
 
-def _pairing_note(window: MainWindow, path: Path) -> str:
-    result = window.import_results.get(path)
+def _pairing_note(result: object, mates: tuple[Path, ...]) -> str:
     if result is None:
         return ""
-    mates = paired_paths(window.import_results).get(path, ())
     if (
         getattr(result, "medpc_display", None) is not None
         and result.session is None
