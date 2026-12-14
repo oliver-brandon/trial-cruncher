@@ -1,17 +1,7 @@
-# Trial Cruncher 0.2.0
+# Trial Cruncher 0.3.0
 
-You can import classic MATLAB v5 recordings saved by TDTbin2mat and review their event stores in the same batch as Med-PC files.
+**Breaking change for scripts and spreadsheets.** Export column names changed. Anything that reads the old headers from a 0.2.0 export needs to be updated. `subject_id` and Subject ID are now **ID**. `source_file` is **Source file**. `condition` and `analysis_condition` are **Treatment**. `phase` is **Phase**. `correct` is **Choice** and `rewarded` is **Outcome**, written as 1, 0, or blank instead of true and false. `inclusion` is **Inclusion**, `inclusion_reason` is **Inclusion reason**, and `criterion_choice_ordinal` is **Trials to criterion**. Proportion correct and Trials/min replace the old metric-ID column names. The default Excel workbook has one **Trials** sheet for the whole batch, with the subject in **ID**, instead of a sheet per animal. MATLAB event stores and arrays are only in the detailed export. Projects saved with the old sort names still open; those rules are rewritten when the project loads.
 
-Add a `.mat` file with **Import → Add files…** or **Add folder…**. In **Review → Sessions**, select that row and choose **Inspect recording**. The **MAT events** view lists each event store and its onset, offset, and data arrays. From a Python installation, you can inspect the same inventory in a terminal:
+MATLAB recordings can be scored as PRL. On the Import page, set **MATLAB task** to **MATLAB task: PRL**, then import. Correct presses are CL1, incorrect presses are IL1, and a Pe1 in a short window after the press is a reward. Proportion correct, perseverative and regressive errors, win-stay and lose-shift, trials to criterion, and trials per minute use the same columns as Med-PC. **MATLAB task: FR** imports the file and leaves those scores blank. If the list stays on **MATLAB task: choose…**, scores stay blank even when CL1, IL1, and Pe1 are present. The choice is saved with the project.
 
-```sh
-trial-cruncher --inspect-mat "recording.mat"
-```
-
-For a desktop installation, pass the same arguments to the bundled executable: `trial-cruncher-cli.exe` beside the Windows app or `Contents/Resources/bin/trial-cruncher-cli` inside the macOS app bundle.
-
-CSV export adds `mat_event_stores.csv`. Detailed CSV export also adds `mat_arrays.csv`, with one row per array value. Excel adds a **MAT event stores** sheet, and detailed Excel adds a **MAT arrays** sheet. Behavioral scores stay blank for these files: a store name is not treated as a choice, reward, or trial. Phase and treatment are still assignments you enter. Details are in `docs/matlab.md`.
-
-MATLAB v7.3 (HDF5) files are not supported. Trial Cruncher rejects that file with a clear error and continues with the rest of the batch.
-
-A readable file still imports when an event store has no onset, offset, or data, or when recording info is not text. Those gaps are kept as warnings in Review, the overview, and the export metadata. A file larger than 500 MB imports with a warning about the memory it needs.
+Med-PC FR, extinction, and progressive-ratio files now show their counters so you can cross-check a session. Select the file and open **Med-PC session info**. The overview marks these files **Display only**. The counters do not go into Data, Trials, session metrics, or animal analysis. Detailed export adds `medpc_session_info.csv` and an Excel sheet named **Med-PC session info**. A compact export lists those files in metadata and does not give them a Data or Trials row. PRL programs are unchanged. A Med-PC file and a MATLAB file for the same subject and session date are shown together. Unpaired files still appear.
