@@ -108,7 +108,7 @@ class PhaseRow:
         result = self.source.result
         if result is None:
             return self.source.state
-        if result.medpc_display is not None and result.session is None and not result.error:
+        if result.display_only:
             return "Display only"
         if result.error or result.session is None:
             return "Failed"
@@ -399,10 +399,12 @@ class PhaseProxy(BatchSortProxy):
         if self.status != "All statuses":
             status = row.rate_status if self.rate_view else row.status
             if self.status == "Needs attention":
-                if status in ("Available", "Pending", "Display only"):
+                if status in ("Available", "Pending", "Display only") and not row.source.warnings:
                     return False
             elif (
-                self.status == "Warnings" and row.source.result and row.source.result.mat_recording
+                self.status == "Warnings"
+                and row.source.result
+                and (row.source.result.mat_recording or row.source.result.display_only)
             ):
                 if not row.source.warnings:
                     return False

@@ -61,6 +61,8 @@ def main(argv: list[str] | None = None, *, gui_launcher: Callable[[], int] | Non
             display = interpret_display(raw)
             if display is not None:
                 for warning in display.warnings:
+                    if warning in raw["warnings"]:
+                        continue
                     logging.getLogger(__name__).warning(
                         warning,
                         extra={"path": args.inspect_medpc, "operation": "inspect_medpc"},

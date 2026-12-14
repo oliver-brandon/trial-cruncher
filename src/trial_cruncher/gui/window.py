@@ -49,7 +49,7 @@ from trial_cruncher.gui.phase_overview import BatchPhaseOverview
 from trial_cruncher.gui.phases import PhaseDialog
 from trial_cruncher.gui.project_worker import ProjectWorker
 from trial_cruncher.gui.review import ReviewPanel
-from trial_cruncher.processing import ImportResult, is_display_only
+from trial_cruncher.processing import ImportResult
 from trial_cruncher.projects import PROJECT_SUFFIX, ProjectResult
 from trial_cruncher.source_tracking import SourceCheck
 
@@ -588,7 +588,11 @@ class MainWindow(QMainWindow):
     @Slot(bool)
     def _import_finished(self, cancelled: bool) -> None:
         self._import_worker = None
-        self.export_status.setText(EXPORT_SCOPE)
+        self.export_status.setText(
+            "Choose Detailed exports to include Med-PC session counters."
+            if any(result.display_only for result in self.import_results.values())
+            else EXPORT_SCOPE
+        )
         self.overview.finish_import()
         self.progress.hide()
         failures = sum(result.error is not None for result in self.import_results.values())
@@ -663,12 +667,8 @@ class MainWindow(QMainWindow):
             result.session is not None and not result.error
             for result in self.import_results.values()
         )
-        display_only = any(is_display_only(result) for result in self.import_results.values())
-        if not count and not (profile == "detailed" and display_only):
-            if display_only and profile == "compact":
-                self.export_status.setText(
-                    "Med-PC counters are display-only and are not included in the compact export."
-                )
+        display_count = sum(result.display_only for result in self.import_results.values())
+        if not count and not (profile == "detailed" and display_count):
             return
         if folder_name is None:
             folder_name = self.default_export_folder_name()
@@ -696,9 +696,10 @@ class MainWindow(QMainWindow):
         self._set_busy(True)
         self.progress.setRange(0, 0)
         self.progress.show()
+        skipped = len(self.selected_files) - count - display_count
         self.export_status.setText(
-            f"Exporting {count} session(s); {len(self.selected_files) - count} failed or "
-            "unimported file(s) will be recorded in the manifest."
+            f"Exporting {count} sessions · {display_count} display only · "
+            f"{skipped} failed or unimported"
         )
         self.statusBar().showMessage("Exporting sessions and choices…")
         self._pool.start(self._export_worker)
@@ -848,7 +849,7 @@ class MainWindow(QMainWindow):
             not busy
             and not self._closing
             and any(
-                (result.session is not None and not result.error) or is_display_only(result)
+                (result.session is not None and not result.error) or result.display_only
                 for result in self.import_results.values()
             )
         )

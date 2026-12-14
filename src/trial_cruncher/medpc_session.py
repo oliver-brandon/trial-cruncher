@@ -5,15 +5,19 @@ must keep them out of aggregation and the compact export.
 """
 
 import re
+from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, DecimalException, Inexact, localcontext
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from trial_cruncher.mat_prl import subject_from_filename
 from trial_cruncher.prl import SUPPORTED_PROGRAMS
+
+if TYPE_CHECKING:
+    from trial_cruncher.processing import ImportResult
 
 Protocol = Literal["FR", "EXT", "PR"]
 Response = Literal["lever", "nosepoke"]
@@ -81,6 +85,8 @@ def detect_protocol(program: str | None) -> Protocol | None:
     if not program or program in SUPPORTED_PROGRAMS:
         return None
     tokens = set(_TOKEN.findall(program.casefold()))
+    if "prl" in tokens:
+        return None
     found: list[Protocol] = []
     if "extinction" in tokens:
         found.append("EXT")
@@ -105,8 +111,13 @@ def _named_trait(tokens: set[str], left: str, right: str) -> str | None:
 
 def format_number(value: Decimal) -> str:
     """Render a Med-PC decimal without trailing zeros."""
+    if not value:
+        return "0"
+    # Avoid expanding a malformed exponent into a huge fixed-point string.
+    if abs(value.adjusted()) > 100:
+        return str(value)
     if value == value.to_integral_value():
-        return str(int(value))
+        return format(value, ".0f")
     text = format(value, "f")
     return text.rstrip("0").rstrip(".")
 
@@ -144,7 +155,13 @@ def _sum(
 ) -> MedPCCounter:
     if any(part is None for part in parts):
         return MedPCCounter(variable, label, None)
-    total = sum(parts, Decimal(0))
+    try:
+        with localcontext() as context:
+            context.traps[Inexact] = True
+            total = sum(parts, Decimal(0))
+    except DecimalException:
+        warnings.append(f"{variable}: {label} cannot be represented exactly.")
+        return MedPCCounter(variable, label, None)
     return MedPCCounter(variable, label, format_number(total))
 
 
@@ -163,21 +180,21 @@ def _reward_press_check(
     ratio: Decimal | None, presses: Decimal | None, rewards: Decimal | None
 ) -> tuple[str, str | None]:
     """FR may record one fewer ratio-phase press than rewards. That case is not a warning."""
-    if presses is None or rewards is None:
+    if ratio != 1 or presses is None or rewards is None:
         return "not_checked", None
     if rewards == presses:
         return "match", None
-    if rewards == presses + 1:
-        return "known_off_by_one", None
-    if ratio == 1:
-        return (
-            "disagree",
-            "FR rewards E(6) and ratio-phase presses E(0) disagree.",
-        )
-    return "not_checked", None
+    try:
+        with localcontext() as context:
+            context.traps[Inexact] = True
+            if rewards == presses + 1:
+                return "known_off_by_one", None
+    except DecimalException:
+        return "not_checked", "FR1 reward comparison exceeds numeric precision."
+    return "disagree", "FR rewards E(6) and ratio-phase presses E(0) disagree."
 
 
-def _fr_counters(raw: Mapping[str, Any], warnings: list[str]) -> tuple[MedPCCounter, ...]:
+def _response_counters(raw: Mapping[str, Any], warnings: list[str]) -> tuple[MedPCCounter, ...]:
     active = tuple(_index(raw, "E", index) for index in range(3))
     inactive = tuple(_index(raw, "E", index) for index in range(3, 6))
     return (
@@ -190,6 +207,12 @@ def _fr_counters(raw: Mapping[str, Any], warnings: list[str]) -> tuple[MedPCCoun
         _counter(warnings, "E(5)", "Inactive during time-out", inactive[2]),
         _sum(warnings, "E(3)+E(4)+E(5)", "Inactive presses (total)", inactive),
         _counter(warnings, "E(6)", "Rewards", _index(raw, "E", 6)),
+    )
+
+
+def _fr_counters(raw: Mapping[str, Any], warnings: list[str]) -> tuple[MedPCCounter, ...]:
+    return (
+        *_response_counters(raw, warnings),
         _counter(warnings, "E(7)", "Seconds since last reward", _index(raw, "E", 7)),
         _counter(warnings, "A", "Ratio", _scalar(raw, "A")),
         _counter(warnings, "B", "Max rewards", _scalar(raw, "B")),
@@ -200,19 +223,9 @@ def _fr_counters(raw: Mapping[str, Any], warnings: list[str]) -> tuple[MedPCCoun
 
 
 def _pr_counters(raw: Mapping[str, Any], warnings: list[str]) -> tuple[MedPCCounter, ...]:
-    active = tuple(_index(raw, "E", index) for index in range(3))
-    inactive = tuple(_index(raw, "E", index) for index in range(3, 6))
     return (
         _counter(warnings, "A", "Breakpoint (current ratio)", _scalar(raw, "A")),
-        _counter(warnings, "E(0)", "Active, ratio phase", active[0]),
-        _counter(warnings, "E(1)", "Active during reward", active[1]),
-        _counter(warnings, "E(2)", "Active during time-out", active[2]),
-        _sum(warnings, "E(0)+E(1)+E(2)", "Active presses (total)", active),
-        _counter(warnings, "E(3)", "Inactive, ratio phase", inactive[0]),
-        _counter(warnings, "E(4)", "Inactive during reward", inactive[1]),
-        _counter(warnings, "E(5)", "Inactive during time-out", inactive[2]),
-        _sum(warnings, "E(3)+E(4)+E(5)", "Inactive presses (total)", inactive),
-        _counter(warnings, "E(6)", "Rewards", _index(raw, "E", 6)),
+        *_response_counters(raw, warnings),
         _counter(warnings, "P", "Presses toward current ratio", _scalar(raw, "P")),
         _counter(warnings, "E(7)", "Seconds since last reward", _index(raw, "E", 7)),
         _counter(warnings, "B", "Max seconds without reward", _scalar(raw, "B")),
@@ -300,87 +313,69 @@ def parse_session_date(value: str | None) -> date | None:
         return None
 
 
-def _is_display(result: Any) -> bool:
-    return (
-        getattr(result, "medpc_display", None) is not None
-        and result.session is None
-        and not result.error
-    )
-
-
-def _subject_of(result: Any) -> str | None:
-    if result is None or getattr(result, "error", None):
+def _subject_of(result: "ImportResult") -> str | None:
+    if result.error:
         return None
-    if _is_display(result):
+    if result.display_only:
         return subject_key(result.medpc_display.subject_id)
-    session = getattr(result, "session", None)
-    subject = getattr(session, "subject_id", None) if session is not None else None
-    if subject:
-        return subject_key(subject)
-    source = getattr(result, "source_file", None)
-    if getattr(result, "mat_recording", None) is not None and source is not None:
-        filename_subject, _warning = subject_from_filename(source.name)
+    if result.session and result.session.subject_id:
+        return subject_key(result.session.subject_id)
+    if result.mat_recording:
+        filename_subject, _warning = subject_from_filename(result.source_file.name)
         return subject_key(filename_subject)
-    raw = getattr(result, "raw", None)
-    if raw:
-        return subject_key(raw["headers"].get("Subject"))
     return None
 
 
-def _date_of(result: Any) -> date | None:
-    if result is None or getattr(result, "error", None):
-        return None
-    if _is_display(result):
-        return parse_session_date(result.medpc_display.start_date)
-    recording = getattr(result, "mat_recording", None)
-    if recording is not None:
-        return parse_session_date(getattr(recording, "recording_date", None))
-    raw = getattr(result, "raw", None)
-    if raw:
-        return parse_session_date(raw["headers"].get("Start Date"))
-    return None
-
-
-def paired_paths(results: Mapping[Path, Any]) -> dict[Path, tuple[Path, ...]]:
-    """Pair display-only Med-PC files with MAT files that share subject and session date."""
-    displays = [result for result in results.values() if _is_display(result)]
-    mats = [
-        result
-        for result in results.values()
-        if result.mat_recording is not None and result.session is not None and not result.error
-    ]
-    matches: dict[Path, list[Path]] = {path: [] for path in results}
-    for medpc in displays:
-        subject, session_date = _subject_of(medpc), _date_of(medpc)
-        if subject is None or session_date is None:
+def paired_paths(results: Mapping[Path, "ImportResult"]) -> dict[Path, tuple[Path, ...]]:
+    """Find all cross-check candidates without assuming a unique recording per day."""
+    displays = defaultdict(list)
+    mats = defaultdict(list)
+    for path, result in results.items():
+        if result.display_only:
+            group = displays
+            recorded = result.medpc_display.start_date
+        elif result.mat_recording and result.session and not result.error:
+            group = mats
+            recorded = result.mat_recording.recording_date
+        else:
             continue
-        for mat in mats:
-            if _subject_of(mat) == subject and _date_of(mat) == session_date:
-                matches[medpc.source_file].append(mat.source_file)
-                matches[mat.source_file].append(medpc.source_file)
-    return {path: tuple(paths) for path, paths in matches.items()}
+        subject = _subject_of(result)
+        day = parse_session_date(recorded)
+        if subject is not None and day is not None:
+            group[subject, day].append(path)
+
+    matches = {}
+    for key in displays.keys() & mats.keys():
+        medpc_paths, mat_paths = tuple(displays[key]), tuple(mats[key])
+        matches.update(dict.fromkeys(medpc_paths, mat_paths))
+        matches.update(dict.fromkeys(mat_paths, medpc_paths))
+    return matches
 
 
-def display_cards(results: Mapping[Path, Any], selected: Path | None) -> list[dict[str, Any]]:
+def display_cards(
+    results: Mapping[Path, "ImportResult"], selected: Path | None
+) -> list[dict[str, Any]]:
     """Cards for the selected recording's subject. Unpaired Med-PC files are included."""
     if selected is None or selected not in results:
         return []
     current = results[selected]
     subject = _subject_of(current)
     if subject is None:
-        chosen = [current] if _is_display(current) else []
+        chosen = [current] if current.display_only else []
     else:
         chosen = [
             result
             for result in results.values()
-            if _is_display(result) and _subject_of(result) == subject
+            if result.display_only and _subject_of(result) == subject
         ]
+    if not chosen:
+        return []
     pairs = paired_paths(results)
     cards = []
     for result in sorted(
         chosen,
         key=lambda item: (
-            _date_of(item) or date.min,
+            parse_session_date(item.medpc_display.start_date) or date.min,
             str(item.source_file),
         ),
     ):

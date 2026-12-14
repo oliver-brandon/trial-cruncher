@@ -1,16 +1,12 @@
-"""FR, EXT, and PR Med-PC counters stay display-only.
-
-The fixtures are trimmed copies of lab outputs supplied for this work. Zero-only
-array rows were removed. The recorded counter values are unchanged.
-"""
+"""Synthetic Med-PC counters for FR, EXT, and PR stay display-only."""
 
 import csv
 import json
 import subprocess
 import sys
 from decimal import Decimal
-from pathlib import Path
 
+import pytest
 from openpyxl import load_workbook
 
 from trial_cruncher.aggregation import AnalysisPlan, build_analysis
@@ -26,66 +22,42 @@ from trial_cruncher.medpc_session import (
 )
 from trial_cruncher.models import Session
 from trial_cruncher.processing import ImportResult, import_medpc_file
+from trial_cruncher.source_tracking import SourcesChangedError
 
-FIXTURES = Path(__file__).parent / "fixtures" / "medpc_fr_ext_pr"
-EXPECTED = {
-    "out_FP_Coc_Acq_Lever_Pellet__2822_12-13-26_b053d9.txt": (
-        "FR",
-        "lever",
-        "pellet",
-        "2822",
-        "12/13/26",
-    ),
-    "out_FP_cocaine_Acquisition_nosepoke__915_11-05-26_26a790.txt": (
-        "FR",
-        "nosepoke",
-        None,
-        "915",
-        "11/05/26",
-    ),
-    "out_FP_cocaine_Acquisition_nosepoke_pellet__2771_12-12-26_43e58e.txt": (
-        "FR",
-        "nosepoke",
-        "pellet",
-        "2771",
-        "12/12/26",
-    ),
-    "out_FP_cocaine_Extinction_nosepoke__1679_05-16-25_a9aa20.txt": (
-        "EXT",
-        "nosepoke",
-        None,
-        "1679",
-        "05/16/25",
-    ),
-    "out_FP_cocaine_Extinction_nosepoke_pellet__2771_12-11-26_1893cd.txt": (
-        "EXT",
-        "nosepoke",
-        "pellet",
-        "2771",
-        "12/11/26",
-    ),
-    "out_FP_Coc_PR_Lever_Pellet__2630_09-25-26_df4890.txt": (
-        "PR",
-        "lever",
-        "pellet",
-        "2630",
-        "09/25/26",
-    ),
-    "out_FP_cocaine_PR_nosepoke__915_10-15-26_00daef.txt": (
-        "PR",
-        "nosepoke",
-        None,
-        "915",
-        "10/15/26",
-    ),
-    "out_2FP_cocaine_PR_nosepoke_pellet__2771_12-04-26_d7375b.txt": (
-        "PR",
-        "nosepoke",
-        "pellet",
-        "2771",
-        "12/04/26",
-    ),
-}
+
+@pytest.fixture
+def examples(tmp_path):
+    """Small invented sessions with known totals, one subject across three dates."""
+    files = {
+        "fr": (
+            "T01",
+            "01/03/26",
+            "Acquisition nosepoke pellet",
+            "A: 1\nB: 20\nC: 10\nP: 0\nD: 0\nE:\n  0: 4 2 1 2 0 1 4 17",
+        ),
+        "ext": ("T01", "01/02/26", "Extinction nosepoke pellet", "D: 0\nE:\n  0: 9 2 16"),
+        "pr": (
+            "T01",
+            "01/01/26",
+            "PR nosepoke pellet",
+            "A: 6\nB: 40\nD: 99.40\nK: 3\nP: 2\nE:\n  0: 8 1 3 1 0 1 3 41\nL:\n  0: 1 2 3 6",
+        ),
+        "other": (
+            "T02",
+            "01/03/26",
+            "Acq lever infusion",
+            "A: 1\nB: 4\nC: 10\nP: 0\nD: 0\nE:\n  0: 3 0 0 0 0 0 4 0",
+        ),
+    }
+    result = {}
+    for name, (subject, date, program, counters) in files.items():
+        path = tmp_path / f"{name}.txt"
+        path.write_text(
+            f"File: synthetic\nStart Date: {date}\nSubject: {subject}\n"
+            f"MSN: Synthetic {program}\n{counters}\n"
+        )
+        result[name] = path
+    return result
 
 
 def _values(info):
@@ -96,9 +68,8 @@ def _labels(info):
     return {counter.variable: counter.label for counter in info.counters}
 
 
-def _read(name):
-    path = FIXTURES / name
-    return path, interpret_display(MedPCReader().read(path))
+def _read(path):
+    return interpret_display(MedPCReader().read(path))
 
 
 def _write_counts(tmp_path, msn, e_values, **scalars):
@@ -111,74 +82,71 @@ def _write_counts(tmp_path, msn, e_values, **scalars):
     return path
 
 
-def test_every_supplied_output_has_its_protocol():
-    assert len(list(FIXTURES.glob("out_*.txt"))) == 8
-    for name, (protocol, response, reward, subject, start) in EXPECTED.items():
-        _path, info = _read(name)
-        assert info is not None
-        assert (info.protocol, info.response, info.reward, info.subject_id, info.start_date) == (
-            protocol,
-            response,
-            reward,
-            subject,
-            start,
-        )
-        assert info.record()["display_only"] is True
+@pytest.mark.parametrize(
+    ("program", "protocol", "response", "reward"),
+    [
+        ("Acq_Lever_Pellet", "FR", "lever", "pellet"),
+        ("Acquisition nosepoke", "FR", "nosepoke", None),
+        ("Acquisition nosepoke pellet", "FR", "nosepoke", "pellet"),
+        ("Extinction nosepoke", "EXT", "nosepoke", None),
+        ("Extinction nosepoke pellet", "EXT", "nosepoke", "pellet"),
+        ("PR lever pellet", "PR", "lever", "pellet"),
+        ("PR nose poke", "PR", "nosepoke", None),
+        ("PR nosepoke pellet", "PR", "nosepoke", "pellet"),
+    ],
+)
+def test_session_program_traits(examples, program, protocol, response, reward):
+    raw = MedPCReader().read(examples[protocol.lower()])
+    raw["headers"]["MSN"] = "Synthetic " + program
+    info = interpret_display(raw)
+    assert (info.protocol, info.response, info.reward) == (protocol, response, reward)
+    assert info.subject_id == "T01"
+    assert info.record()["display_only"] is True
 
 
-def test_fr_and_pr_spot_checks_include_labels_and_totals():
-    _path, fr = _read("out_FP_cocaine_Acquisition_nosepoke_pellet__2771_12-12-26_43e58e.txt")
+def test_fr_and_pr_spot_checks_include_labels_and_totals(examples):
+    fr = _read(examples["fr"])
     values, labels = _values(fr), _labels(fr)
     assert labels["E(0)"] == "Active, ratio phase"
-    assert values["E(0)"] == "55"
-    assert values["E(6)"] == "55"
-    assert values["E(0)+E(1)+E(2)"] == "106"
-    assert values["E(3)+E(4)+E(5)"] == "6"
+    assert values["E(0)"] == values["E(6)"] == "4"
+    assert values["E(0)+E(1)+E(2)"] == "7"
+    assert values["E(3)+E(4)+E(5)"] == "3"
     assert values["A"] == "1"
-    assert values["B"] == "100"
+    assert values["B"] == "20"
     assert values["D"] == "0"
     assert fr.reward_press_check == "match"
     assert not fr.warnings
 
-    _path, ext = _read("out_FP_cocaine_Extinction_nosepoke_pellet__2771_12-11-26_1893cd.txt")
+    ext = _read(examples["ext"])
     assert _labels(ext)["E(0)"] == "Active presses"
     assert _labels(ext)["E(2)"] == "Seconds since last active press"
-    assert _values(ext) == {
-        "E(0)": "79",
-        "E(1)": "13",
-        "E(2)": "72",
-        "D": "0",
-    }
+    assert _values(ext) == {"E(0)": "9", "E(1)": "2", "E(2)": "16", "D": "0"}
 
-    _path, pr = _read("out_2FP_cocaine_PR_nosepoke_pellet__2771_12-04-26_d7375b.txt")
+    pr = _read(examples["pr"])
     values, labels = _values(pr), _labels(pr)
     assert labels["A"] == "Breakpoint (current ratio)"
-    assert values["A"] == "135"
-    assert values["E(0)"] == "378"
-    assert values["E(6)"] == "11"
-    assert values["E(7)"] == "1804"
-    assert values["B"] == "1800"
-    assert values["P"] == "112"
-    assert values["D"] == "3211.4"
-    assert values["K"] == "12"
-    assert values["E(0)+E(1)+E(2)"] == "390"
-    assert "135" in values["L"]
+    assert values["A"] == "6"
+    assert values["E(0)"] == "8"
+    assert values["E(6)"] == "3"
+    assert values["E(7)"] == "41"
+    assert values["B"] == "40"
+    assert values["P"] == "2"
+    assert values["D"] == "99.4"
+    assert values["K"] == "3"
+    assert values["E(0)+E(1)+E(2)"] == "12"
+    assert values["L"] == "1, 2, 3, 6"
     assert labels["E(0)"] == "Active, ratio phase"
 
 
 def test_known_fr_off_by_one_is_not_a_warning_and_larger_gaps_are(tmp_path):
-    _path, info = _read("out_FP_Coc_Acq_Lever_Pellet__2822_12-13-26_b053d9.txt")
+    off_by_one = _write_counts(
+        tmp_path, "FP cocaine Acquisition nosepoke", [99, 0, 0, 0, 0, 0, 100, 0], A=1
+    )
+    info = _read(off_by_one)
     assert _values(info)["E(0)"] == "99"
     assert _values(info)["E(6)"] == "100"
     assert info.reward_press_check == "known_off_by_one"
     assert not any("disagree" in warning for warning in info.warnings)
-
-    off_by_one = _write_counts(
-        tmp_path, "FP cocaine Acquisition nosepoke", [99, 0, 0, 0, 0, 0, 100, 0], A=1
-    )
-    assert (
-        interpret_display(MedPCReader().read(off_by_one)).reward_press_check == "known_off_by_one"
-    )
 
     disagree = _write_counts(
         tmp_path, "FP cocaine Acquisition nosepoke", [97, 0, 0, 0, 0, 0, 100, 0], A=1
@@ -207,6 +175,7 @@ def test_unknown_and_prl_names_are_not_given_these_counters(write_export, tmp_pa
     assert detect_protocol("PRL_OPTO") is None
     assert detect_protocol("PRL_OPTO_CORSTIM") is None
     assert detect_protocol("Acquisition PR lever") is None
+    assert detect_protocol("PRL_Acquisition") is None
     assert detect_protocol("UNCONFIRMED") is None
     assert detect_protocol("FP cocaine Acquisition nosepoke infusion") == "FR"
     raw = MedPCReader().read(write_export())
@@ -221,8 +190,9 @@ def test_unknown_and_prl_names_are_not_given_these_counters(write_export, tmp_pa
     assert "Unsupported PRL program" in result.error
 
 
-def test_import_does_not_calculate_metrics_from_the_counters():
-    path, info = _read("out_FP_cocaine_Acquisition_nosepoke_pellet__2771_12-12-26_43e58e.txt")
+def test_import_does_not_calculate_metrics_from_the_counters(examples):
+    path = examples["fr"]
+    info = _read(path)
     result = import_medpc_file(path, "Reversal")
     assert result.error is None
     assert result.session is None
@@ -232,9 +202,9 @@ def test_import_does_not_calculate_metrics_from_the_counters():
     assert result.medpc_display.counters
 
 
-def test_counters_do_not_change_metrics_or_the_compact_export(write_export, tmp_path):
+def test_counters_do_not_change_metrics_or_the_compact_export(write_export, tmp_path, examples):
     prl_path = write_export()
-    fr_path = FIXTURES / "out_FP_cocaine_Acquisition_nosepoke_pellet__2771_12-12-26_43e58e.txt"
+    fr_path = examples["fr"]
     annotation = AnalysisMetadata("Vehicle", True)
     alone = import_medpc_file(prl_path, "Reversal", annotation)
     prl = import_medpc_file(prl_path, "Reversal", annotation)
@@ -274,7 +244,7 @@ def test_counters_do_not_change_metrics_or_the_compact_export(write_export, tmp_
     info_rows = list(csv.DictReader((detailed / "medpc_session_info.csv").open()))
     ratio = next(row for row in info_rows if row["Variable"] == "E(0)")
     assert ratio["Label"] == "Active, ratio phase"
-    assert ratio["Value"] == "55"
+    assert ratio["Value"] == "4"
     assert "compact export" in ratio["Role"]
     sessions = (detailed / "sessions.csv").read_text()
     assert "Active, ratio phase" not in sessions
@@ -294,8 +264,10 @@ def test_counters_do_not_change_metrics_or_the_compact_export(write_export, tmp_
     compact_book.close()
 
 
-def test_inspect_prints_counters_and_leaves_prl_inspection_unchanged(write_export, tmp_path):
-    fr = FIXTURES / "out_FP_cocaine_Acquisition_nosepoke_pellet__2771_12-12-26_43e58e.txt"
+def test_inspect_prints_counters_and_leaves_prl_inspection_unchanged(
+    write_export, tmp_path, examples
+):
+    fr = examples["fr"]
 
     def invoke(path):
         return subprocess.run(
@@ -310,9 +282,7 @@ def test_inspect_prints_counters_and_leaves_prl_inspection_unchanged(write_expor
     payload = json.loads(inspected.stdout)
     assert payload["protocol"] == "FR"
     assert payload["display_only"] is True
-    assert {"variable": "E(0)", "label": "Active, ratio phase", "value": "55"} in payload[
-        "counters"
-    ]
+    assert {"variable": "E(0)", "label": "Active, ratio phase", "value": "4"} in payload["counters"]
     prl = invoke(write_export())
     assert prl.returncode == 0
     prl_payload = json.loads(prl.stdout)
@@ -325,37 +295,37 @@ def test_inspect_prints_counters_and_leaves_prl_inspection_unchanged(write_expor
     assert "Traceback" not in failed.stderr
 
 
-def test_pairing_uses_subject_and_date_and_keeps_unpaired_files(tmp_path):
-    assert parse_session_date("12/12/26") == parse_session_date("2026-Dec-12")
+def test_pairing_uses_subject_and_date_and_keeps_unpaired_files(tmp_path, examples):
+    assert parse_session_date("01/03/26") == parse_session_date("2026-Jan-03")
     assert parse_session_date("12/04/26") == parse_session_date("2026-12-04")
     assert parse_session_date("not a date") is None
-    fr = FIXTURES / "out_FP_cocaine_Acquisition_nosepoke_pellet__2771_12-12-26_43e58e.txt"
-    ext = FIXTURES / "out_FP_cocaine_Extinction_nosepoke_pellet__2771_12-11-26_1893cd.txt"
-    other = FIXTURES / "out_FP_cocaine_Acquisition_nosepoke__915_11-05-26_26a790.txt"
+    fr = examples["fr"]
+    ext = examples["ext"]
+    other = examples["other"]
     fr_result, ext_result, other_result = (
         import_medpc_file(fr),
         import_medpc_file(ext),
         import_medpc_file(other),
     )
-    mat_path = tmp_path / "2771_block.mat"
-    other_mat = tmp_path / "915_block.mat"
+    mat_path = tmp_path / "T01_block.mat"
+    other_mat = tmp_path / "T02_block.mat"
     mat = ImportResult(
         mat_path,
         session=Session(
             source_file=mat_path,
-            subject_id="2771",
+            subject_id="T01",
             metadata={"format": "tdt_mat", "mat_task": "prl"},
         ),
-        mat_recording=MatRecording(mat_path, "abc", "block", "2026-Dec-12", None, {}),
+        mat_recording=MatRecording(mat_path, "abc", "block", "2026-Jan-03", None, {}),
     )
     missed = ImportResult(
         other_mat,
         session=Session(
             source_file=other_mat,
-            subject_id="2771",
+            subject_id="T01",
             metadata={"format": "tdt_mat"},
         ),
-        mat_recording=MatRecording(other_mat, "def", "block", "2026-Jan-01", None, {}),
+        mat_recording=MatRecording(other_mat, "def", "block", "2026-Jan-15", None, {}),
     )
     results = {
         fr: fr_result,
@@ -365,23 +335,23 @@ def test_pairing_uses_subject_and_date_and_keeps_unpaired_files(tmp_path):
         other_mat: missed,
     }
     cards = display_cards(results, mat_path)
-    assert [card["date"] for card in cards] == ["12/11/26", "12/12/26"]
-    paired = next(card for card in cards if card["date"] == "12/12/26")
+    assert [card["date"] for card in cards] == ["01/02/26", "01/03/26"]
+    paired = next(card for card in cards if card["date"] == "01/03/26")
     assert paired["highlight"] is True
-    assert paired["paired_with"] == ["2771_block.mat"]
-    assert next(card for card in cards if card["date"] == "12/11/26")["paired_with"] == []
+    assert paired["paired_with"] == ["T01_block.mat"]
+    assert next(card for card in cards if card["date"] == "01/02/26")["paired_with"] == []
     unpaired = display_cards(results, other)
     assert len(unpaired) == 1
-    assert unpaired[0]["subject"] == "915"
+    assert unpaired[0]["subject"] == "T02"
     assert unpaired[0]["paired_with"] == []
     assert display_cards(results, other_mat)[0]["highlight"] is False
 
 
-def test_review_panel_shows_display_counters_without_metric_rows(app):
+def test_review_panel_shows_display_counters_without_metric_rows(app, examples):
     from trial_cruncher.gui.web_data import detail_section
     from trial_cruncher.gui.window import MainWindow
 
-    path = FIXTURES / "out_2FP_cocaine_PR_nosepoke_pellet__2771_12-04-26_d7375b.txt"
+    path = examples["pr"]
     result = import_medpc_file(path)
     window = MainWindow()
     try:
@@ -391,11 +361,11 @@ def test_review_panel_shows_display_counters_without_metric_rows(app):
         assert window.overview.model.row(0).quality == "Display only"
         assert window.phase_overview.model.row(0).status == "Display only"
         details = window.review.details.toPlainText()
-        assert "Breakpoint (current ratio) (A): 135" in details
-        assert "Active, ratio phase (E(0)): 378" in details
-        assert "Rewards (E(6)): 11" in details
-        assert "Seconds since last reward (E(7)): 1804" in details
-        assert "Max seconds without reward (B): 1800" in details
+        assert "Breakpoint (current ratio) (A): 6" in details
+        assert "Active, ratio phase (E(0)): 8" in details
+        assert "Rewards (E(6)): 3" in details
+        assert "Seconds since last reward (E(7)): 41" in details
+        assert "Max seconds without reward (B): 40" in details
         assert window.review.metric_table.rowCount() == 0
         section = detail_section(window, "Med-PC session info")
         assert section["source_format"] == "medpc_display"
@@ -403,7 +373,7 @@ def test_review_panel_shows_display_counters_without_metric_rows(app):
         assert card["protocol"] == "PR"
         assert card["response"] == "nosepoke"
         assert card["reward"] == "pellet"
-        assert {"label": "Breakpoint (current ratio)", "variable": "A", "value": "135"} in card[
+        assert {"label": "Breakpoint (current ratio)", "variable": "A", "value": "6"} in card[
             "rows"
         ]
     finally:
@@ -445,3 +415,49 @@ def test_missing_counter_is_unavailable_and_does_not_crash(tmp_path):
     result = import_medpc_file(path)
     assert result.error is None
     assert result.summary is None
+
+
+def test_display_only_batch_filters_and_exports(app, tmp_path, examples):
+    from trial_cruncher.gui.web_bridge import WebBridge
+    from trial_cruncher.gui.window import MainWindow
+
+    incomplete = _write_counts(tmp_path, "Synthetic Extinction lever", [0, 1], D=0)
+    window = MainWindow()
+    bridge = WebBridge(window)
+    try:
+        paths = (incomplete, examples["ext"])
+        window.selected_files.update(paths)
+        window.import_results = {path: import_medpc_file(path) for path in paths}
+        window.overview.set_files(paths, window.import_results)
+        window._import_finished(False)
+        for status in ("Warnings", "Needs attention"):
+            window.overview.quality.setCurrentText(status)
+            window.phase_overview.status_filter.setCurrentText(status)
+            for view in (window.overview, window.phase_overview):
+                assert view.proxy.rowCount() == 1
+                assert view.proxy.index(0, 0).data() == incomplete.name
+        enabled = json.loads(bridge.state())["enabled"]
+        assert enabled["export_detailed_csv"] and enabled["export_detailed_excel"]
+        assert not enabled["export_csv"] and not enabled["export_excel"]
+        assert "Detailed exports" in window.export_status.text()
+    finally:
+        window.close()
+
+
+def test_display_only_export_tracks_selected_path_and_rechecks_source(tmp_path, examples):
+    source = examples["fr"]
+    alias = tmp_path / "alias.txt"
+    try:
+        alias.symlink_to(source)
+    except OSError:
+        pytest.skip("Symlinks unavailable on this filesystem")
+    results = {alias: import_medpc_file(alias)}
+    folder = export_import_results(results, [alias], tmp_path, profile="detailed")
+    manifest = json.loads((folder / "manifest.json").read_text())
+    assert manifest["inputs"][0]["source_file"] == str(alias)
+    with (folder / "medpc_session_info.csv").open(newline="", encoding="utf-8") as stream:
+        assert {row["Source file"] for row in csv.DictReader(stream)} == {str(alias)}
+    alias.unlink()
+    alias.symlink_to(examples["pr"])
+    with pytest.raises(SourcesChangedError):
+        export_import_results(results, [alias], tmp_path, profile="detailed")

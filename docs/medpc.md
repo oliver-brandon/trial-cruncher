@@ -28,9 +28,22 @@ Session settings such as `D` and `B` always come from the output file.
 The counters are labels for cross-checking. They do not enter session metrics, phase
 metrics, animal analysis, or the compact export. Detailed export can add
 `medpc_session_info.csv` (Excel sheet **Med-PC session info**), with every value
-marked display-only. For FR, rewards `E(6)` equal to ratio-phase presses `E(0)` plus
+marked display-only. For FR1, rewards `E(6)` equal to ratio-phase presses `E(0)` plus
 one is the known off-by-one recording and does not raise an inconsistency warning.
 The file value is still shown. A larger disagreement on an FR1 session is reported.
+
+**Med-PC session info** shows the selected subject's recordings, including files
+without a matching MATLAB session. The date comparison uses Med-PC `Start Date`
+and the MATLAB block date. The MATLAB subject comes from the filename prefix
+before the first underscore. Multiple files can match a subject and date. Check
+the displayed filenames before interpreting those matches. The recordings stay
+independent in all calculations.
+
+For FR and PR, `E(0)` counts active responses during the ratio phase. The panel
+adds `E(0)` through `E(2)` for the active total and `E(3)` through `E(5)` for the
+inactive total. Missing components leave the corresponding total unavailable.
+For extinction, `E(0)`, `E(1)`, and `E(2)` give active responses, inactive
+responses, and seconds since the last active response.
 
 Reader version is `"1"`; normalizer version is `"2"`. Version 2 recognizes
 [owner-confirmed unused trailing slots](prl-unused-slots.md) with full raw retention.

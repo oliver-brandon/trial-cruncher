@@ -9,7 +9,6 @@ from trial_cruncher.analysis_plan import AnalysisPlan
 from trial_cruncher.analysis_sort import SHEETS
 from trial_cruncher.gui.animal_analysis import METRIC_TITLES, AnalysisModel
 from trial_cruncher.gui.window import MainWindow
-from trial_cruncher.processing import is_display_only
 
 
 def configuration(window: MainWindow) -> dict:
@@ -194,7 +193,7 @@ def page(window: MainWindow, table: str, offset: int, limit: int) -> dict:
             value, reason = "Import required", ""
             if result and result.error:
                 value, reason = "Import failed", result.error
-            elif result and is_display_only(result):
+            elif result and result.display_only:
                 value, reason = (
                     "Display only",
                     "Med-PC counters are not included in analysis.",

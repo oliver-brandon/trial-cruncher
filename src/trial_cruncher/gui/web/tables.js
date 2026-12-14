@@ -292,6 +292,9 @@
           head.append(node("strong", `${card.subject || "Unknown subject"} · ${card.date || "Unknown date"}`));
           head.append(node("span", [card.protocol, card.response, card.reward].filter(Boolean).join(" · "), "medpc-badge"));
           article.append(head);
+          const file = node("p", card.source_file, "medpc-program");
+          file.title = card.path;
+          article.append(file);
           article.append(node("p", card.program, "medpc-program"));
           const list = node("dl");
           for (const row of card.rows) {
@@ -301,7 +304,7 @@
             list.append(node("dd", row.value == null ? "Unavailable" : row.value));
           }
           article.append(list);
-          article.append(node("p", card.paired_with && card.paired_with.length ? `Paired with ${card.paired_with.join(", ")}` : "No MAT session shares this subject and date.", "medpc-pair"));
+          article.append(node("p", card.paired_with.length ? `MAT files matching subject and date: ${card.paired_with.join(", ")}` : "No MAT session shares this subject and date.", "medpc-pair"));
           if (card.warnings && card.warnings.length) article.append(node("p", card.warnings.join("\n"), "medpc-warning"));
           wrap.append(article);
         }

@@ -14,6 +14,7 @@ from PySide6.QtCore import Qt
 from trial_cruncher.compact_results import COLUMN_GUIDE, DATA_COLUMNS, data_reasons, trial_values
 from trial_cruncher.gui.window import MainWindow
 from trial_cruncher.medpc_session import display_cards, paired_paths
+from trial_cruncher.processing import ImportResult
 
 MAX_PAGE_SIZE = 500
 
@@ -298,21 +299,17 @@ def _mat_section(window: MainWindow, section: str, offset: int, limit: int) -> d
     }
 
 
-def _pairing_note(result: object, mates: tuple[Path, ...]) -> str:
+def _pairing_note(result: ImportResult | None, mates: tuple[Path, ...]) -> str:
     if result is None:
         return ""
-    if (
-        getattr(result, "medpc_display", None) is not None
-        and result.session is None
-        and not result.error
-    ):
+    if result.display_only:
         if not mates:
             return "No MAT session shares this subject and date."
         names = ", ".join(item.name for item in mates)
-        return f"Paired with {names} by subject and date."
+        return f"MAT files matching subject and date: {names}."
     if result.mat_recording is not None and mates:
         names = ", ".join(item.name for item in mates)
-        return f"Paired Med-PC session: {names}."
+        return f"Med-PC files matching subject and date: {names}."
     return ""
 
 
@@ -398,10 +395,9 @@ def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int
                     f"Re-import to apply: {pending or 'Unassigned'}."
                 )
     result = window.import_results.get(path)
-    display = getattr(result, "medpc_display", None) if result else None
     source_format = (
         "medpc_display"
-        if result and display is not None and result.session is None and not result.error
+        if result and result.display_only
         else "tdt_mat"
         if result and result.session and result.session.metadata.get("format") == "tdt_mat"
         else "medpc"

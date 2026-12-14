@@ -163,6 +163,12 @@ sessions needing attention. Click a Med-PC row to review it below:
 - **Warnings and checks:** per-file problems and saved-count comparisons.
 - **Source text:** the read-only original decoded export text.
 
+For Med-PC fixed-ratio, extinction, and progressive-ratio sessions, select
+**Inspect recording → Med-PC session info** to review the recorded counters.
+The **Display only** filter finds these files. Use **Detailed exports** to save
+their counters. In a mixed batch, compact Metadata lists the files while Data
+and Trials contain only the eligible recording rows. See [Med-PC support](docs/medpc.md).
+
 Choose **MATLAB task** on the Import tab before importing `.mat` files. The file does
 not record PRL or FR. PRL maps `CL1`, `IL1`, and `Pe1` onto the same choice metrics
 as Med-PC. FR shows a not-supported message and does not calculate those metrics.

@@ -32,6 +32,10 @@ class ImportResult:
     medpc_display: MedPCDisplay | None = None
 
     @property
+    def display_only(self) -> bool:
+        return self.medpc_display is not None and self.session is None and self.error is None
+
+    @property
     def source_sha256(self) -> str | None:
         if self.mat_recording is not None:
             return self.mat_recording.source_sha256
@@ -90,11 +94,6 @@ def import_recording(
         mat_recording=mat,
         analysis_metadata=annotation,
     )
-
-
-def is_display_only(result: ImportResult) -> bool:
-    """FR, EXT, and PR counters are available for display and are not a metric session."""
-    return result.medpc_display is not None and result.session is None and result.error is None
 
 
 def reviewed_source_hashes(

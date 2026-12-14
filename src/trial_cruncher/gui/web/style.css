@@ -489,11 +489,11 @@ th { position: sticky; }
   font-size: 12px;
   white-space: nowrap;
 }
-.medpc-program, .medpc-pair { color: var(--muted); margin: 6px 0 0; }
-.medpc-card dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; margin: 10px 0 0; }
+.medpc-program, .medpc-pair { color: var(--muted); margin: 6px 0 0; overflow-wrap: anywhere; }
+.medpc-card dl { display: grid; grid-template-columns: 1fr minmax(0, 50%); gap: 3px 16px; margin: 10px 0 0; }
 .medpc-card dt { color: var(--muted); }
 .medpc-variable { margin-left: 6px; font-family: 'Courier New', monospace; font-size: 11px; }
-.medpc-card dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.medpc-card dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .medpc-warning { color: var(--warning); white-space: pre-wrap; }
 * { scrollbar-width: thin; scrollbar-color: #53617a #171f2e; }
 ::-webkit-scrollbar { width: 9px; height: 9px; }

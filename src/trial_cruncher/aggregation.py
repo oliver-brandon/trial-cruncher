@@ -19,7 +19,6 @@ from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
 from trial_cruncher.processing import (
     ImportResult,
     exported_mat_source,
-    is_display_only,
     reviewed_source_hashes,
     validate_reviewed_result,
 )
@@ -125,7 +124,7 @@ def _candidates(plan, results, paths, assignments):
         digest = r.source_sha256 if r else None
         phase = r.imported_phase if r else None
         reason = None
-        if r and is_display_only(r):
+        if r and r.display_only:
             reason = "Med-PC counters are display-only and are excluded from analysis."
         elif a.included is not True:
             reason = a.inclusion_status
@@ -156,7 +155,7 @@ def _candidates(plan, results, paths, assignments):
             "import_status": "not_imported"
             if not r
             else "display_only"
-            if is_display_only(r)
+            if r.display_only
             else "failed"
             if r.error
             else "imported",

@@ -288,3 +288,51 @@ def test_web_failed_and_withheld_statuses(app, phase_input, monkeypatch):
     finally:
         shell.close()
         app.processEvents()
+
+
+def test_display_only_counters_in_desktop_inspector_and_detailed_export(app, tmp_path, monkeypatch):
+    source = tmp_path / "synthetic-ext.txt"
+    source.write_text(
+        "File: synthetic\nSubject: T01\nMSN: Synthetic extinction lever\nD: 0\nE:\n  0: 5 0 16\n"
+    )
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path))
+    shell = WebShell()
+    shell.show()
+
+    def js(expression):
+        return javascript(app, shell.page, expression)
+
+    try:
+        wait_until(app, lambda: js("Boolean(window.trialReady)"), timeout=20)
+        shell.controller.add_paths([str(source)])
+        wait_until(app, lambda: js("!document.querySelector('[data-action=import]').disabled"))
+        js("document.querySelector('[data-action=import]').click()")
+        wait_until(
+            app,
+            lambda: js(
+                "document.querySelector('#batch-table tbody')?.innerText.includes('Display only')"
+            ),
+        )
+        js("document.querySelector('#inspect-recording').click()")
+        wait_until(app, lambda: js("!!document.querySelector('.medpc-card.paired')"))
+        card = js("document.querySelector('.medpc-card.paired').innerText")
+        assert source.name in card and "Seconds since last active press" in card
+        assert js("document.querySelectorAll('.medpc-card dd')[1].textContent") == "0"
+        js("document.querySelector('[data-workflow=export]').click()")
+        assert js("document.querySelector('[data-action=export-excel]').disabled")
+        js("document.querySelector('#advanced-export summary').click()")
+        js("document.querySelector('[data-action=detailed-csv]').click()")
+        wait_until(
+            app,
+            lambda: (
+                bool(list(tmp_path.glob("*/manifest.json"))) and not shell.controller._is_working()
+            ),
+            timeout=15,
+        )
+        (file,) = tmp_path.glob("*/medpc_session_info.csv")
+        with file.open(newline="", encoding="utf-8") as stream:
+            counters = {row["Variable"]: row["Value"] for row in csv.DictReader(stream)}
+        assert counters == {"E(0)": "5", "E(1)": "0", "E(2)": "16", "D": "0"}
+    finally:
+        shell.close()
+        app.processEvents()

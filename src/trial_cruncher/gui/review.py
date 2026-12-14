@@ -467,7 +467,7 @@ class ReviewPanel(QWidget):
         self.clear()
         raw, session = result.raw, result.session
         mat = result.mat_recording
-        if result.medpc_display is not None and session is None and not result.error:
+        if result.display_only:
             self._show_medpc_display(result)
             return
         if session is not None and mat is not None and session.metadata.get("format") == "tdt_mat":

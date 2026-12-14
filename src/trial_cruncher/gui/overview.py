@@ -98,11 +98,7 @@ class OverviewRow:
     def quality(self) -> str:
         if self.result is None:
             return self.state
-        if (
-            self.result.medpc_display is not None
-            and self.result.session is None
-            and not self.result.error
-        ):
+        if self.result.display_only:
             return "Display only"
         if self.result.error or self.result.session is None:
             return "Failed"
@@ -122,14 +118,11 @@ class OverviewRow:
     def warnings(self) -> tuple[str, ...]:
         if self.result is None:
             return ()
-        notes: list[str] = []
         if self.result.session is not None:
-            notes.extend(self.result.session.warnings)
-        elif self.result.raw:
-            notes.extend(self.result.raw["warnings"])
-        if self.result.medpc_display is not None:
-            notes.extend(self.result.medpc_display.warnings)
-        return tuple(dict.fromkeys(notes))
+            return self.result.session.warnings
+        if self.result.display_only:
+            return self.result.medpc_display.warnings
+        return self.result.raw["warnings"] if self.result.raw else ()
 
     def metric(self, column: int) -> MetricResult | None:
         if self.result and self.result.summary:
@@ -389,6 +382,7 @@ class OverviewProxy(BatchSortProxy):
                 "Choose task",
                 "FR not supported",
                 "MAT events",
+                "Display only",
             }:
                 if not entry.warnings:
                     return False

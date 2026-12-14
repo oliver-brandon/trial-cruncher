@@ -31,7 +31,6 @@ from trial_cruncher.prl_metrics import (
 from trial_cruncher.processing import (
     ImportResult,
     exported_mat_source,
-    is_display_only,
     resolved_mat_source_differs,
     reviewed_source_hashes,
     validate_reviewed_result,
@@ -67,10 +66,10 @@ def _medpc_display_rows(results: Mapping[Path, ImportResult], paths: Sequence[Pa
     rows = []
     for path in paths:
         result = results.get(path)
-        if result is None or not is_display_only(result) or result.medpc_display is None:
+        if result is None or not result.display_only:
             continue
         info = result.medpc_display
-        source = str(result.raw["source_file"] if result.raw else path)
+        source = str(path)
         for counter in info.counters:
             rows.append(
                 (
@@ -236,7 +235,7 @@ def export_import_results(
                 "Invalid manual analysis metadata; review assignments before exporting."
             )
         session = result.session if result and not result.error else None
-        display_only = result is not None and is_display_only(result)
+        display_only = result is not None and result.display_only
         if session is not None:
             if analysis_plan is None or profile == "compact":
                 validate_reviewed_result(result)
@@ -256,8 +255,7 @@ def export_import_results(
         if session is not None:
             warnings = session.warnings
         elif display_only and result is not None and result.medpc_display is not None:
-            raw_warnings = raw.get("warnings", ()) if raw else ()
-            warnings = tuple(dict.fromkeys((*raw_warnings, *result.medpc_display.warnings)))
+            warnings = result.medpc_display.warnings
         else:
             warnings = raw.get("warnings", ()) if raw else ()
         item = {
@@ -283,8 +281,8 @@ def export_import_results(
             item["mat_task"] = result.session.metadata.get("mat_task") if result.session else None
             item["mat_recording"] = result.mat_recording.record()
         inputs.append(item)
-    display_rows = _medpc_display_rows(results, paths)
-    if not sessions and (profile != "detailed" or not display_rows):
+    display_rows = _medpc_display_rows(results, paths) if profile == "detailed" else []
+    if not sessions and not display_rows:
         raise ValueError("Import at least one supported session before exporting.")
     expected_hashes = reviewed_source_hashes(results, paths)
     if analysis_plan is None or profile == "compact":
