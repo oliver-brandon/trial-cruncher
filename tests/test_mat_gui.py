@@ -1,9 +1,12 @@
 """Standalone MAT import in the desktop workflow, using synthetic recordings."""
 
 import json
+import os
+from pathlib import Path
 
+import pytest
 from PySide6.QtWidgets import QFileDialog
-from qt_helpers import wait_until
+from qt_helpers import javascript, wait_until
 from scipy.io import savemat
 
 from trial_cruncher.gui.web_bridge import WebBridge
@@ -41,14 +44,14 @@ def test_mixed_batch_review_project_and_stale_mat(app, phase_input, tmp_path, mo
         assert window._source_hashes[mat] == source_sha256(mat)
         index = window.overview.model.index_for_path(mat).row()
         row = window.overview.model.row(index)
-        assert row.quality == "Choose task"
+        assert row.quality == "Events only"
         assert row.value(2) is None
         assert row.value(3) is None
         assert row.value(4) == "2026-Jan-22"
         assert row.value(6) is None
         phase_row = window.phase_overview.model.row(index)
         assert phase_row.value(2) == "Reversal"
-        assert phase_row.status == "Choose task"
+        assert phase_row.status == "Events only"
         assert phase_row.value(5) is None
         window.overview.select_path(mat)
         response = json.loads(bridge.batch("sessions", 0, 100))
@@ -74,13 +77,71 @@ def test_mixed_batch_review_project_and_stale_mat(app, phase_input, tmp_path, mo
         window.close()
 
 
+@pytest.mark.skipif(
+    os.environ.get("TRIAL_CRUNCHER_WEBENGINE_TESTS") != "1",
+    reason="Requires the embedded Chromium runtime",
+)
+def test_web_scoring_checkbox_imports_prl_then_events_only(app, tmp_path):
+    from trial_cruncher.gui.web_shell import WebShell
+
+    source = tmp_path / "T01_session.mat"
+    savemat(
+        source,
+        {
+            "data": {
+                "epocs": {
+                    "CL1_": {"onset": [2]},
+                    "IL1_": {"onset": [3]},
+                    "Pe1_": {"onset": [2]},
+                    "St1_": {"onset": [1]},
+                }
+            }
+        },
+    )
+    shell = WebShell()
+    shell.show()
+
+    def js(expression):
+        return javascript(app, shell.page, expression)
+
+    window = shell.controller
+
+    def toggle_and_import(task, expected):
+        js("document.querySelector('[data-workflow=import]').click()")
+        wait_until(app, lambda: js("!document.querySelector('#score-mat-prl').disabled"))
+        js("document.querySelector('#score-mat-prl').click()")
+        wait_until(app, lambda: window.mat_task == task)
+        js("document.querySelector('[data-action=import]').click()")
+        wait_until(
+            app,
+            lambda: (
+                source in window.import_results
+                and not window._is_working()
+                and window.import_results[source].session.metadata["mat_task"] == task
+            ),
+        )
+        wait_until(
+            app,
+            lambda: expected in (js("document.querySelector('#batch-table').textContent") or ""),
+        )
+
+    try:
+        wait_until(app, lambda: js("Boolean(window.trialReady)"), timeout=20)
+        window.add_paths([str(source)])
+        wait_until(app, lambda: not window._is_working())
+        assert not js("document.querySelector('#score-mat-prl').checked")
+        toggle_and_import("prl", "0.5000")
+        toggle_and_import(None, "Events only")
+        assert window.import_results[source].summary is None
+        assert window.review.choice_model.rowCount() == 0
+        assert "Reward store" not in window.review.details.toPlainText()
+    finally:
+        shell.close()
+        app.processEvents()
+
+
 def test_real_mat_in_webengine(app, monkeypatch):
     """Exercise a local research sample through the embedded desktop, when available."""
-    import os
-    from pathlib import Path
-
-    import pytest
-    from qt_helpers import javascript
 
     if os.environ.get("TRIAL_CRUNCHER_WEBENGINE_TESTS") != "1":
         pytest.skip("WebEngine integration requires a working Chromium runtime")
@@ -117,7 +178,7 @@ def test_real_mat_in_webengine(app, monkeypatch):
             lambda: javascript(
                 app,
                 shell.page,
-                "document.querySelector('#batch-table tbody')?.textContent.includes('Choose task')",
+                "document.querySelector('#batch-table tbody')?.textContent.includes('Events only')",
             ),
             timeout=20,
         )

@@ -9,7 +9,7 @@ not need to have trials.
 
 ## Quick start for a recording batch
 
-1. In **Import**, add the files or folder, assign phases and treatments, and choose **Import recordings**.
+1. In **Import**, add the files or folder and assign phases and treatments. For MATLAB PRL batches, check **Score MATLAB as PRL**. Choose **Import recordings**.
 2. In **Review → Sessions**, read one row per recording. Hover over a column for its meaning or an unavailable metric for its reason. Select a row and choose **Inspect recording** to review the source details. MAT recordings show their event stores and arrays.
 3. In **Export**, edit **Folder name** if desired, then choose **Save Excel workbook…**. Start with **Data**, use **Trials** for each choice, and use **Metadata** to look up a recording or a blank result. Raw MATLAB event stores and arrays are under **Detailed exports**.
 
@@ -60,9 +60,8 @@ scientific validity. See [Med-PC support and confirmed rules](docs/medpc.md) and
 Additional MATLAB layouts, including v7.3; task-specific normalization
 and event identification; configurable and documented behavioral metrics; trial,
 session, subject, and group tables; and CSV/Excel export with reproducibility metadata.
-Planned analysis paradigms include operant conditioning, reinforcement learning,
-probabilistic reversal learning, and progressive ratio. The first normalizer is scoped
-to three confirmed PRL program names; it does not impose their conventions on other tasks.
+Behavioral scoring focuses on probabilistic reversal learning (PRL) across the
+three confirmed Med-PC programs and supported MATLAB recordings.
 
 The eventual workflow is **Import Files → Select Paradigm → Configure Metrics →
 Process Batch → Review Results → Export Tables**. The desktop currently supports file
@@ -163,19 +162,12 @@ sessions needing attention. Click a Med-PC row to review it below:
 - **Warnings and checks:** per-file problems and saved-count comparisons.
 - **Source text:** the read-only original decoded export text.
 
-For Med-PC fixed-ratio, extinction, and progressive-ratio sessions, select
-**Inspect recording → Med-PC session info** to review the recorded counters.
-The **Display only** filter finds these files. Use **Detailed exports** to save
-their counters. In a mixed batch, compact Metadata lists the files while Data
-and Trials contain only the eligible recording rows. See [Med-PC support](docs/medpc.md).
+Check **Score MATLAB as PRL** on the Import tab to calculate PRL metrics for
+the MATLAB recordings in a batch. Leave it unchecked for **Events only** review.
+Both modes show **MAT events**, session details, analysis metadata, and warnings.
+See [MATLAB recording support](docs/matlab.md).
 
-Choose **MATLAB task** on the Import tab before importing `.mat` files. The file does
-not record PRL or FR. PRL maps `CL1`, `IL1`, and `Pe1` onto the same choice metrics
-as Med-PC. FR shows a not-supported message and does not calculate those metrics.
-The inspector still shows **MAT events**, session details, analysis metadata, and
-warnings. See [MATLAB recording support](docs/matlab.md).
-
-Quality distinguishes Available, Choose task, FR not supported, Warnings, Withheld,
+Quality distinguishes Available, Events only, Warnings, Withheld,
 Unavailable metrics, Failed,
 and unimported/pending files. Missing values remain **Unavailable**, withheld metrics
 say **Withheld**, and real zeroes stay numeric. A failed file does not stop other imports.

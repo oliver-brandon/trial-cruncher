@@ -10,7 +10,6 @@ from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.mat_prl import NORMALIZER_VERSION as MAT_NORMALIZER_VERSION
 from trial_cruncher.mat_prl import mat_phase_config, normalize_mat_session
 from trial_cruncher.medpc import MedPCData, MedPCReader
-from trial_cruncher.medpc_session import MedPCDisplay, interpret_display
 from trial_cruncher.models import Session
 from trial_cruncher.phase_metrics import PhaseSummary, calculate_prl_summaries
 from trial_cruncher.prl import NORMALIZER_VERSION, PRLNormalizer
@@ -29,11 +28,6 @@ class ImportResult:
     phase_summary: PhaseSummary | None = None
     analysis_metadata: AnalysisMetadata = AnalysisMetadata()
     mat_recording: matlab.MatRecording | None = None
-    medpc_display: MedPCDisplay | None = None
-
-    @property
-    def display_only(self) -> bool:
-        return self.medpc_display is not None and self.session is None and self.error is None
 
     @property
     def source_sha256(self) -> str | None:
@@ -59,8 +53,8 @@ def import_recording(
     annotation = AnalysisMetadata() if analysis_metadata is None else analysis_metadata
     if not isinstance(annotation, AnalysisMetadata):
         raise ValueError("Analysis metadata must be an AnalysisMetadata record.")
-    if mat_task not in (None, "prl", "fr"):
-        raise ValueError("MATLAB task must be PRL, FR, or unset.")
+    if mat_task not in (None, "prl"):
+        raise ValueError("MATLAB task must be PRL or unset.")
     if not path.is_file():
         return ImportResult(
             path,
@@ -127,13 +121,6 @@ def import_medpc_file(
     raw = None
     try:
         raw = MedPCReader().read(path)
-        display = interpret_display(raw)
-        if display is not None:
-            reported = set(raw["warnings"])
-            for warning in display.warnings:
-                if warning not in reported:
-                    logger.warning(warning, extra={"path": path, "operation": "import_medpc"})
-            return ImportResult(path, raw=raw, medpc_display=display, analysis_metadata=annotation)
         (session,) = PRLNormalizer().normalize(raw, path)
         summary, phase_summary = calculate_prl_summaries(session, phase)
     except (ValueError, OSError) as exc:
@@ -194,7 +181,7 @@ def validate_reviewed_result(result: ImportResult) -> None:
             or mat.source_file != session.source_file
             or resolved_mat_source_differs(result.source_file, mat.source_file, mat.source_sha256)
             or result.raw is not None
-            or task not in (None, "prl", "fr")
+            or task not in (None, "prl")
         ):
             raise ValueError("MAT recording metadata is inconsistent; re-import the recording.")
         if task != "prl":

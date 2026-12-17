@@ -7,7 +7,7 @@ The default CSV export creates `data.csv`, `trials.csv`, `metadata.csv`, and
 batch, and a mixed batch. Data contains one row per successful recording and always
 ends with Source file. Trials contains one row per recorded choice and includes
 the source file, ID, phase and treatment. MATLAB PRL trials are included when PRL
-was selected at import. FR and unselected MATLAB files have no trial rows.
+was selected at import. Events-only MATLAB files have no trial rows.
 Choice is 1 for correct and 0 for incorrect. Outcome is 1 for rewarded and 0 for
 unrewarded. Missing values stay blank.
 
@@ -75,13 +75,6 @@ warnings, regardless of which file is highlighted or hidden by overview filters.
 filtering change only the GUI view; the visible/total file count states that import
 and export use the full batch. The button is disabled until a
 successful import exists, and while discovery, import, or export is active.
-
-FR, EXT, and PR Med-PC files add `medpc_session_info.csv` (Excel sheet **Med-PC session info**).
-Each row is one labeled counter and is marked display-only. Those values are not
-columns on Sessions, Choices, Phase metrics, or the compact Data and Trials tables.
-A batch that contains only these files can be written with a detailed export. The
-compact export lists them in metadata with status `display_only` and does not give
-them a Data row.
 
 MATLAB recordings also add `mat_event_stores.csv` and `mat_arrays.csv`. The array
 table lists each field independently in one-based MATLAB column-major order. It

@@ -8,13 +8,10 @@ MATLAB and Med-PC files. Select the MATLAB row in **Review → Sessions** and ch
 and browse its onset, offset, or data array. The session details identify the source,
 its hash, and available recording metadata.
 
-The MAT reader exposes the recorded event arrays. Store names are not used to guess
-whether the session was PRL or FR. On the Import tab, choose **MATLAB task** before
-import: **PRL** or **FR**. The file does not contain that choice. FR is not supported
-yet: the recording still imports, PRL metrics stay blank, and the review, quality
-status, and Metadata reasons say that FR is not supported yet. Leaving the task
-unset also leaves PRL metrics blank and asks you to choose. Phase and treatment
-remain manual assignments.
+The default **Events only** mode lets you inspect the original event arrays.
+For a batch of PRL recordings, check **Score MATLAB as PRL** on the Import tab
+before choosing **Import recordings**. The setting applies to all MATLAB files
+in the batch. Phase and treatment remain manual assignments.
 
 Import warnings for a readable file are kept with the session. They appear in
 **Review → Warnings and checks** (and in the session summary when any are present),
@@ -22,8 +19,8 @@ in the overview **Warnings** column, tooltips, and search text, and in export
 metadata: the manifest input `warnings`, `sessions.csv` `warnings_json`, the compact
 **Metadata** Warnings column, and the Excel **Quality** `warnings_json` field. The
 same messages are stored on the recording inventory (`warnings` in the inspect JSON
-and in `mat_recording`). Until a task is chosen, overview quality is **Choose task**.
-FR imports use **FR not supported**. A MATLAB PRL import uses the same quality labels
+and in `mat_recording`). The overview labels unscored MATLAB recordings **Events only**.
+A MATLAB PRL import uses the same quality labels
 as Med-PC: **Available**, **Warnings**, **Withheld**, or **Unavailable metrics**.
 Sessions with import warnings also appear under **Warnings** and **Needs attention**.
 
@@ -98,9 +95,8 @@ exit code. It does not calculate behavioral metrics or print the array values.
 
 ## PRL behavior
 
-Choose **MATLAB task: PRL**, then import. Each file is one session. The mapping
-below is the one confirmed for these TDT stores. It is not inferred from the file,
-and it is not applied when the task is FR or unset.
+Check **Score MATLAB as PRL**, then import. Each file is one session.
+Trial Cruncher applies the following mapping only when scoring is enabled.
 
 | Store | Meaning |
 |---|---|
@@ -130,7 +126,7 @@ cannot consume a reward that belongs to a later press. A `Pe1` outside every win
 is a warning and does not reward a press. Conflicting press classes within 1 ms withhold the metrics because the trial order is unknown.
 
 Compact **Metadata** records the window in **Pe1 window** on each MATLAB PRL row
-(`0.001 s before through 0.1 s after the press`). Med-PC, FR, and unselected
+(`0.001 s before through 0.1 s after the press`). Med-PC and events-only
 MATLAB rows leave that column blank. The same bounds are stored on the session as
 `pe1_match_window_s` and travel in the detailed `metadata_json`.
 
@@ -171,8 +167,8 @@ trials/min do not require a phase.
 
 The default Data table always includes a Source file column, including Med-PC-only
 batches, so every row can be traced to its recording. A MATLAB PRL session fills
-the same Data and Trials columns as Med-PC. FR, an unselected task, and a withheld
-PRL session leave those values blank, and Metadata gives the reason. The default
+the same Data and Trials columns as Med-PC. Events-only recordings and withheld
+PRL sessions leave behavioral values blank. Metadata gives the reason. The default
 export does not add a MATLAB inventory.
 
 **Detailed exports** add the store inventory as `mat_event_stores.csv` or **MAT event
@@ -187,14 +183,14 @@ be reconstructed from its linear order. Detailed Excel export enforces the works
 row limit and directs larger arrays to CSV.
 
 Save a project to retain each recording's path, source hash, manual phase,
-treatment, inclusion settings, and the selected MATLAB task. Opening a project
+treatment, inclusion settings, and the MATLAB scoring setting. Opening a project
 restores the setup and requires re-import. **Check sources** and both export formats verify source hashes, with
 changed or missing sources requiring re-import. Exports create new folders and do
 not overwrite source recordings. See [saved projects](projects.md) and
 [Excel export](excel-export.md) for the complete safeguards.
 
-The reader was checked against four local Photon Cruncher recordings, including
-fixed-ratio and reversal examples, and with synthetic format tests. These checks
+The reader was checked against four local Photon Cruncher recordings and with
+synthetic format tests. These checks
 establish software behavior for those examples. They do not establish behavioral
 interpretation or scientific validity for other recordings.
 

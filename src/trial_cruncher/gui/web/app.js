@@ -115,9 +115,8 @@
     $("#recursive").checked = !!next.recursive;
     $("#extensions").disabled = !!next.busy;
     $("#recursive").disabled = !!next.busy;
-    const matTask = $("#mat-task");
-    if (matTask && document.activeElement !== matTask) matTask.value = next.mat_task || "";
-    if (matTask) matTask.disabled = !!next.busy;
+    $("#score-mat-prl").checked = next.mat_task === "prl";
+    $("#score-mat-prl").disabled = !!next.busy;
     document.querySelector('[data-action="file-options"]').disabled = !!next.busy;
     document.querySelectorAll("[data-action]").forEach((button) => {
       const action = button.dataset.action;
@@ -183,9 +182,12 @@
   }
   $("#extensions").addEventListener("change", options);
   $("#recursive").addEventListener("change", options);
-  $("#mat-task").addEventListener("change", () => {
-    const value = $("#mat-task").value;
-    call("set_mat_task", {mat_task: value || null}).catch((error) => report(error.message));
+  $("#score-mat-prl").addEventListener("change", event => {
+    const task = event.target.checked ? "prl" : null;
+    call("set_mat_task", {mat_task: task}).catch(error => {
+      report(error.message);
+      refresh();
+    });
   });
   $("#inspect-recording").addEventListener("click", () => {
     mode.value = "Split view";

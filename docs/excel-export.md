@@ -8,7 +8,7 @@ has three sheets, in this order, for every batch: **Data**, **Trials**, and
 Source file. **Trials** contains one row per recorded choice, with the subject
 in ID. Choice is 1 for correct and 0 for incorrect. Outcome is 1 for rewarded and 0
 for unrewarded. Missing values stay blank. MATLAB PRL sessions contribute trial rows.
-FR and unselected MATLAB files contribute Data and Metadata rows and no trial rows.
+Events-only MATLAB files contribute Data and Metadata rows and no trial rows.
 
 **Metadata** records source hashes, inclusion, warnings, failures, metric
 unavailability reasons, Format, the MATLAB PRL Pe1 window, and a column guide. Its Data row refers to the

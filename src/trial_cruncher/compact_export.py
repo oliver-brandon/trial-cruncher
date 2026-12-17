@@ -106,7 +106,7 @@ def compact_metadata(
                 "MATLAB (TDT)"
                 if item.get("format") == "tdt_mat"
                 else "Med-PC"
-                if item["status"] in ("exported", "display_only")
+                if item["status"] == "exported"
                 else None,
                 pe1_window_text()
                 if session and session.metadata.get("mat_task") == "prl"
@@ -163,7 +163,7 @@ def mat_inventory(inputs: list[dict]) -> pd.DataFrame:
 
 
 def compact_trials(results: Mapping[Path, ImportResult], paths: Sequence[Path]) -> pd.DataFrame:
-    """One row per recorded choice. Unselected and FR MATLAB files have no trials."""
+    """One row per recorded choice. Events-only MATLAB files have no trials."""
     trials = []
     for path in paths:
         result = results.get(path)

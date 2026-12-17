@@ -99,7 +99,6 @@ class MainWindow(QMainWindow):
         self.selected_files: set[Path] = set()
         self.phase_assignments: dict[Path, str] = {}
         self.metadata_assignments: dict[Path, AnalysisMetadata] = {}
-        self.mat_task: str | None = None
         self._web_analysis = False
         self._web_sort_cache = {}
         self._web_analysis_revision = 0
@@ -194,15 +193,8 @@ class MainWindow(QMainWindow):
         self.import_button = QPushButton("Import recordings")
         self.phase_button = QPushButton("Assign phases…")
         self.metadata_button = QPushButton("Session metadata…")
-        self.mat_task_box = QComboBox()
-        self.mat_task_box.setAccessibleName("MATLAB task")
-        self.mat_task_box.addItem("MATLAB task: choose…", None)
-        self.mat_task_box.addItem("MATLAB task: PRL", "prl")
-        self.mat_task_box.addItem("MATLAB task: FR", "fr")
-        self.mat_task_box.setToolTip(
-            "MATLAB files do not record whether the session was PRL or FR. "
-            "Choose a task, then import. FR is not supported yet."
-        )
+        self.score_mat_prl = QCheckBox("Score MATLAB as PRL")
+        self.score_mat_prl.setToolTip("Applies to all MATLAB files on the next import.")
         self.phase_button.setToolTip(
             "Assign phases for all files before import, including hidden rows"
         )
@@ -230,7 +222,7 @@ class MainWindow(QMainWindow):
             self.options_button,
             self.phase_button,
             self.metadata_button,
-            self.mat_task_box,
+            self.score_mat_prl,
             self.import_button,
         ):
             import_bar.addWidget(button)
@@ -301,7 +293,7 @@ class MainWindow(QMainWindow):
         self.import_button.clicked.connect(self.import_selected_files)
         self.phase_button.clicked.connect(self.assign_phases)
         self.metadata_button.clicked.connect(self.assign_metadata)
-        self.mat_task_box.currentIndexChanged.connect(self._mat_task_changed)
+        self.score_mat_prl.toggled.connect(self._mat_task_changed)
         self.cancel_button.clicked.connect(self.cancel_import)
         self.export_button.clicked.connect(self.export_csv)
         self.excel_button.clicked.connect(self.export_excel)
@@ -518,32 +510,21 @@ class MainWindow(QMainWindow):
             "Metadata applied. All recordings remain in exports with their inclusion flags."
         )
 
+    @property
+    def mat_task(self) -> str | None:
+        return "prl" if self.score_mat_prl.isChecked() else None
+
     def set_mat_task(self, task: str | None) -> None:
-        """Record the MATLAB task. Import applies it; the file does not name PRL or FR."""
-        if task not in (None, "prl", "fr"):
-            raise ValueError("MATLAB task must be PRL, FR, or unset.")
+        if task not in (None, "prl"):
+            raise ValueError("MATLAB task must be PRL or unset.")
         if self._is_working():
             raise ValueError("Wait for the current operation to finish.")
-        index = self.mat_task_box.findData(task)
-        if index < 0:
-            raise ValueError("MATLAB task must be PRL, FR, or unset.")
-        if self.mat_task_box.currentIndex() != index:
-            self.mat_task_box.setCurrentIndex(index)
-        elif self.mat_task != task:
-            self.mat_task = task
-            self._mark_project_dirty()
+        self.score_mat_prl.setChecked(task == "prl")
 
     def _mat_task_changed(self) -> None:
-        task = self.mat_task_box.currentData()
-        if task == self.mat_task or self._closing:
-            return
-        self.mat_task = task
         self._mark_project_dirty()
-        label = {None: "not selected", "prl": "PRL", "fr": "FR"}[task]
-        self.statusBar().showMessage(
-            f"MATLAB task is {label}. Import recordings to apply it. "
-            "The MAT file does not record PRL or FR."
-        )
+        mode = "PRL scoring" if self.mat_task else "events only"
+        self.statusBar().showMessage(f"Next MATLAB import will use {mode}.")
 
     @Slot()
     def import_selected_files(self) -> None:
@@ -588,19 +569,12 @@ class MainWindow(QMainWindow):
     @Slot(bool)
     def _import_finished(self, cancelled: bool) -> None:
         self._import_worker = None
-        self.export_status.setText(
-            "Choose Detailed exports to include Med-PC session counters."
-            if any(result.display_only for result in self.import_results.values())
-            else EXPORT_SCOPE
-        )
+        self.export_status.setText(EXPORT_SCOPE)
         self.overview.finish_import()
         self.progress.hide()
         failures = sum(result.error is not None for result in self.import_results.values())
         warnings = sum(
-            bool(
-                (result.session and result.session.warnings)
-                or (result.medpc_display and result.medpc_display.warnings)
-            )
+            bool(result.session and result.session.warnings)
             for result in self.import_results.values()
         )
         count = len(self.import_results) - failures
@@ -667,8 +641,7 @@ class MainWindow(QMainWindow):
             result.session is not None and not result.error
             for result in self.import_results.values()
         )
-        display_count = sum(result.display_only for result in self.import_results.values())
-        if not count and not (profile == "detailed" and display_count):
+        if not count:
             return
         if folder_name is None:
             folder_name = self.default_export_folder_name()
@@ -696,10 +669,9 @@ class MainWindow(QMainWindow):
         self._set_busy(True)
         self.progress.setRange(0, 0)
         self.progress.show()
-        skipped = len(self.selected_files) - count - display_count
         self.export_status.setText(
-            f"Exporting {count} sessions · {display_count} display only · "
-            f"{skipped} failed or unimported"
+            f"Exporting {count} session(s); {len(self.selected_files) - count} failed or "
+            "unimported file(s) will be recorded in the manifest."
         )
         self.statusBar().showMessage("Exporting sessions and choices…")
         self._pool.start(self._export_worker)
@@ -841,7 +813,7 @@ class MainWindow(QMainWindow):
         self.analysis_button.setEnabled(self.import_button.isEnabled())
         self.phase_button.setEnabled(self.import_button.isEnabled())
         self.metadata_button.setEnabled(self.import_button.isEnabled())
-        self.mat_task_box.setEnabled(not busy and not self._closing)
+        self.score_mat_prl.setEnabled(not busy and not self._closing)
         self.check_sources_button.setEnabled(self.import_button.isEnabled())
         self.cancel_button.setVisible(self._import_worker is not None)
         self.cancel_button.setEnabled(busy and self._import_worker is not None)
@@ -849,7 +821,7 @@ class MainWindow(QMainWindow):
             not busy
             and not self._closing
             and any(
-                (result.session is not None and not result.error) or result.display_only
+                result.session is not None and not result.error
                 for result in self.import_results.values()
             )
         )
@@ -1029,11 +1001,9 @@ class MainWindow(QMainWindow):
                 self.issue_list.clear()
                 self.extensions.setText(", ".join(project.extensions))
                 self.recursive.setChecked(project.recursive)
-                self.mat_task = project.mat_task
-                self.mat_task_box.blockSignals(True)
-                selected = self.mat_task_box.findData(project.mat_task)
-                self.mat_task_box.setCurrentIndex(max(0, selected))
-                self.mat_task_box.blockSignals(False)
+                self.score_mat_prl.blockSignals(True)
+                self.score_mat_prl.setChecked(project.mat_task == "prl")
+                self.score_mat_prl.blockSignals(False)
                 self.export_status.setText(
                     "Project restored. Import recordings to calculate and review results."
                 )

@@ -12,7 +12,7 @@ from trial_cruncher.aggregation import AnalysisPlan, build_analysis
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.compact_results import DATA_COLUMNS, data_reasons, data_values
 from trial_cruncher.exporters import export_import_results
-from trial_cruncher.mat_prl import FR_UNSUPPORTED, PE1_MATCH_WINDOW_S, pe1_window_text
+from trial_cruncher.mat_prl import EVENTS_ONLY, PE1_MATCH_WINDOW_S, pe1_window_text
 from trial_cruncher.processing import import_medpc_file, import_recording
 from trial_cruncher.projects import load_project, save_project
 
@@ -169,18 +169,16 @@ def test_bare_store_names_are_accepted(tmp_path):
     }
 
 
-def test_task_is_not_guessed_and_fr_is_not_calculated(tmp_path):
+def test_prl_scoring_requires_explicit_selection(tmp_path):
     path = tmp_path / "F6_either.mat"
     _write(path, correct=[1.0, 2.0, 3.0], incorrect=[], reward=[1.0, 2.0, 3.0])
     unset = import_recording(path, "Reversal")
     assert unset.summary is None and unset.phase_summary is None
     assert unset.session.events == ()
-    assert "Choose PRL or FR" in data_reasons(unset)["Proportion correct"]
-
-    fr = import_recording(path, "Reversal", mat_task="fr")
-    assert fr.summary is None
-    assert data_reasons(fr)["Trials to criterion"] == FR_UNSUPPORTED
-    assert fr.session.metadata["program"] == "FR"
+    assert data_reasons(unset)["Proportion correct"] == EVENTS_ONLY
+    assert unset.session.metadata["program"] is None
+    with pytest.raises(ValueError, match="PRL or unset"):
+        import_recording(path, "Reversal", mat_task="fr")
 
 
 def test_compact_and_detailed_export_fill_shared_columns(tmp_path):
@@ -263,7 +261,7 @@ def test_project_saves_the_selected_matlab_task(tmp_path, phase_input):
     assert json.loads(target.read_text())["schema_version"] == "5"
 
 
-def test_ui_task_list_selects_prl_or_fr(app, tmp_path):
+def test_ui_matlab_scoring_is_opt_in(app, tmp_path):
     path = tmp_path / "H8_block.mat"
     _write(path, correct=[1.0, 2.0, 3.0], incorrect=[], reward=[1.0, 2.0, 3.0])
     from trial_cruncher.gui.window import MainWindow
@@ -272,7 +270,8 @@ def test_ui_task_list_selects_prl_or_fr(app, tmp_path):
     try:
         window.add_paths([str(path)])
         wait_until(app, lambda: window._worker is None)
-        window.mat_task_box.setCurrentIndex(window.mat_task_box.findData("prl"))
+        assert not window.score_mat_prl.isChecked()
+        window.score_mat_prl.click()
         assert window.mat_task == "prl"
         window.phase_assignments[path] = "Acquisition"
         window.import_button.click()
@@ -286,13 +285,14 @@ def test_ui_task_list_selects_prl_or_fr(app, tmp_path):
         assert window.review.metric_table.item(6, 0).text() == "Trials/min (MATLAB cue-based)"
         assert window.overview.model.row(0).value(13) == _value(result, "Trials/min")
 
-        window.mat_task_box.setCurrentIndex(window.mat_task_box.findData("fr"))
+        window.score_mat_prl.click()
+        assert window.mat_task is None
         window.import_button.click()
         wait_until(app, lambda: window._import_worker is None)
         result = window.import_results[path]
         assert result.summary is None
-        assert "not supported yet" in data_reasons(result)["Proportion correct"]
-        assert window.overview.model.row(0).quality == "FR not supported"
+        assert data_reasons(result)["Proportion correct"] == EVENTS_ONLY
+        assert window.overview.model.row(0).quality == "Events only"
     finally:
         window.close()
 

@@ -15,7 +15,7 @@ from trial_cruncher.analysis_plan import VERSION as VERSION
 from trial_cruncher.analysis_plan import AnalysisPlan
 from trial_cruncher.analysis_sort import SHEETS as SHEETS
 from trial_cruncher.compact_results import export_column
-from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
+from trial_cruncher.mat_prl import EVENTS_ONLY
 from trial_cruncher.processing import (
     ImportResult,
     exported_mat_source,
@@ -124,13 +124,10 @@ def _candidates(plan, results, paths, assignments):
         digest = r.source_sha256 if r else None
         phase = r.imported_phase if r else None
         reason = None
-        if r and r.display_only:
-            reason = "Med-PC counters are display-only and are excluded from analysis."
-        elif a.included is not True:
+        if a.included is not True:
             reason = a.inclusion_status
         elif r and r.mat_recording is not None and (not r.summary or not r.phase_summary):
-            task = r.session.metadata.get("mat_task") if r.session else None
-            reason = FR_UNSUPPORTED if task == "fr" else CHOOSE_TASK
+            reason = EVENTS_ONLY
         elif not r or r.error or not r.session or not r.summary or not r.phase_summary:
             reason = (r.error if r else None) or "Import required"
         elif not all((subject, a.condition, phase)):
@@ -152,13 +149,7 @@ def _candidates(plan, results, paths, assignments):
             "phase_configuration_sha256": r.phase_summary.config.sha256
             if r and r.phase_summary
             else None,
-            "import_status": "not_imported"
-            if not r
-            else "display_only"
-            if r.display_only
-            else "failed"
-            if r.error
-            else "imported",
+            "import_status": "not_imported" if not r else "failed" if r.error else "imported",
             "import_error": r.error if r else None,
             "disposition": reason or "candidate",
             "metric_status_json": json_text(

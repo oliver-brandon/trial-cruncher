@@ -69,9 +69,9 @@ class WebBridge(QObject):
         if not self._notify_timer.isActive():
             self._notify_timer.start()
 
-    def _enabled_actions(self) -> dict[str, bool]:
+    def _buttons(self):
         w = self.window
-        buttons = {
+        return {
             "choose_files": w.add_files_button,
             "choose_folder": w.add_folder_button,
             "clear": w.clear_button,
@@ -79,6 +79,8 @@ class WebBridge(QObject):
             "assign_phases": w.phase_button,
             "assign_metadata": w.metadata_button,
             "animal_analysis": w.analysis_button,
+            "export_csv": w.export_button,
+            "export_excel": w.excel_button,
             "export_detailed_csv": w.export_button,
             "export_detailed_excel": w.excel_button,
             "open_project": w.open_project_button,
@@ -87,11 +89,6 @@ class WebBridge(QObject):
             "check_sources": w.check_sources_button,
             "cancel": w.cancel_button,
         }
-        enabled = {name: widget.isEnabled() for name, widget in buttons.items()}
-        compact = enabled["export_detailed_csv"] and any(
-            r.session is not None and not r.error for r in w.import_results.values()
-        )
-        return {**enabled, "export_csv": compact, "export_excel": compact}
 
     @Slot(result=str)
     def state(self) -> str:
@@ -114,7 +111,7 @@ class WebBridge(QObject):
                 "has_files": bool(w.selected_files),
                 "has_results": bool(w.import_results),
                 "can_cancel": w._import_worker is not None,
-                "enabled": self._enabled_actions(),
+                "enabled": {name: widget.isEnabled() for name, widget in self._buttons().items()},
                 "status": w.statusBar().currentMessage(),
                 "export_status": w.export_status.text(),
                 "default_export_folder": w.default_export_folder_name(),
@@ -310,7 +307,7 @@ class WebBridge(QObject):
                 if (
                     (data and (not is_export or set(data) != {"folder_name"}))
                     or self._native_action_open
-                    or not self._enabled_actions()[name]
+                    or not self._buttons()[name].isEnabled()
                 ):
                     raise ValueError("Action is unavailable while the current operation is active.")
                 # Native pickers may enter a nested Qt event loop.

@@ -21,6 +21,10 @@ private alongside the research workspace. They are ignored by Git by default.
    formats automatically verify imported source hashes before writing and again before
    publishing the completion manifest.
 
+Older projects with a retired MATLAB task open in events-only mode. Trial Cruncher
+shows a migration message and keeps the original file until you save. Re-import
+to review the raw events or explicitly enable PRL scoring for a PRL batch.
+
 The project label shows the current file, unsaved setup changes, and source issues.
 Phase edits are pending configuration for the next import. Saving a project preserves
 those pending phase assignments, while an export still uses the reviewed import's phase.
@@ -51,7 +55,7 @@ View filters are cleared on load and are not stored in the project.
 | `sources[].sha256` | Reference content fingerprint, or null when no readable reference has been recorded |
 | `analysis_plan` | Optional animal comparison design, conditions, and phases |
 | `analysis_sorts` | Per-table lists of sort columns and directions, in priority order |
-| `mat_task` | MATLAB task selected for the batch: `prl`, `fr`, or null. Not inferred from the file |
+| `mat_task` | `prl` when **Score MATLAB as PRL** is enabled, otherwise null (events only) |
 | `sources[].analysis_metadata` | Versioned manual treatment, inclusion flag, and reason |
 
 The phase protocol profile preserves its configuration version, owner-confirmation

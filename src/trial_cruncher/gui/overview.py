@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
-from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
+from trial_cruncher.mat_prl import EVENTS_ONLY
 from trial_cruncher.models import MetricResult
 from trial_cruncher.prl_metrics import METRIC_LABELS, SESSION_METRIC_LABELS
 from trial_cruncher.processing import ImportResult
@@ -53,8 +53,6 @@ ATTENTION_STATES = frozenset(
         "Failed",
         "Not imported",
         "Re-import required",
-        "Choose task",
-        "FR not supported",
     }
 )
 
@@ -98,16 +96,13 @@ class OverviewRow:
     def quality(self) -> str:
         if self.result is None:
             return self.state
-        if self.result.display_only:
-            return "Display only"
         if self.result.error or self.result.session is None:
             return "Failed"
-        if self.result.mat_recording is not None:
-            task = self.result.session.metadata.get("mat_task") if self.result.session else None
-            if task == "fr":
-                return "FR not supported"
-            if task != "prl":
-                return "Choose task"
+        if (
+            self.result.mat_recording is not None
+            and self.result.session.metadata.get("mat_task") is None
+        ):
+            return "Events only"
         if self.withheld:
             return "Withheld"
         if self.result.summary is None or any(m.value is None for m in self.result.summary.metrics):
@@ -120,8 +115,6 @@ class OverviewRow:
             return ()
         if self.result.session is not None:
             return self.result.session.warnings
-        if self.result.display_only:
-            return self.result.medpc_display.warnings
         return self.result.raw["warnings"] if self.result.raw else ()
 
     def metric(self, column: int) -> MetricResult | None:
@@ -186,11 +179,6 @@ class OverviewRow:
             ]
         if self.source_issue:
             lines.append(self.source_issue)
-        if self.result and self.result.medpc_display is not None and column == 1:
-            lines.append(
-                "Med-PC counters are display-only and are excluded from metrics "
-                "and the compact export."
-            )
         if self.result and self.result.error:
             lines.append(self.result.error)
         if 6 <= column <= 11 or column == 13:
@@ -215,8 +203,7 @@ class OverviewRow:
             and 5 <= column <= 13
             and self.result.summary is None
         ):
-            task = self.result.session.metadata.get("mat_task") if self.result.session else None
-            lines.append(FR_UNSUPPORTED if task == "fr" else CHOOSE_TASK)
+            lines.append(EVENTS_ONLY)
         lines += list(self.warnings)
         return "\n".join(lines)
 
@@ -232,9 +219,6 @@ class OverviewRow:
             fields.extend(
                 reason for metric in self.result.summary.metrics for reason in metric.reasons
             )
-        if self.result and self.result.medpc_display is not None:
-            info = self.result.medpc_display
-            fields.extend((info.protocol, info.program, *(item.label for item in info.counters)))
         return "\n".join(fields).casefold()
 
 
@@ -378,12 +362,7 @@ class OverviewProxy(BatchSortProxy):
             if self.quality == "Needs attention":
                 if category not in ATTENTION_STATES and not entry.warnings:
                     return False
-            elif self.quality == "Warnings" and category in {
-                "Choose task",
-                "FR not supported",
-                "MAT events",
-                "Display only",
-            }:
+            elif self.quality == "Warnings" and category == "Events only":
                 if not entry.warnings:
                     return False
             elif category != self.quality:
@@ -415,9 +394,7 @@ class BatchOverview(QWidget):
                 "All statuses",
                 "Needs attention",
                 "Available",
-                "Choose task",
-                "Display only",
-                "FR not supported",
+                "Events only",
                 "Warnings",
                 "Withheld",
                 "Unavailable metrics",

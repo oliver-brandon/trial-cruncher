@@ -114,16 +114,14 @@ def data_values(result: ImportResult) -> tuple[Cell, ...]:
 
 def data_reasons(result: ImportResult) -> dict[str, str]:
     """Explain unavailable values independently for each displayed column."""
-    from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
+    from trial_cruncher.mat_prl import EVENTS_ONLY
 
     task = result.session.metadata.get("mat_task") if result.session else None
     if result.mat_recording is not None and result.summary is None and result.phase_summary is None:
-        if task == "fr":
-            message = FR_UNSUPPORTED
-        elif task == "prl":
+        if task == "prl":
             message = "MATLAB PRL metrics are unavailable; re-import the recording."
         else:
-            message = CHOOSE_TASK
+            message = EVENTS_ONLY
         return dict.fromkeys((*_METRIC_NAMES, TRIALS_TO_CRITERION), message)
     metrics = _metrics(result)
     reasons: dict[str, str] = {}

@@ -28,11 +28,10 @@ existing session summaries. [Med-PC trials per minute](medpc-trials-per-minute.m
 is now a separate, explicitly approved whole-session metric: 60 times validated
 recorded choices divided by S. MATLAB PRL sessions use the choice calculators after
 the press mapping in [MATLAB recordings](matlab.md). Their trials/min denominator is
-the last choice timestamp minus the first St1 cue timestamp plus five seconds. FR MATLAB sessions are not calculated.
+the last choice timestamp minus the first St1 cue timestamp plus five seconds.
 
-Other future metric families include response/retrieval latencies, trials to criterion,
-and progressive-ratio breakpoint. Each needs its own
-paradigm-specific definition and reviewed source observations before implementation.
+Response and retrieval latencies require reviewed source observations and
+paradigm-specific definitions before implementation.
 
 [Animal aggregation and pairing](aggregation-pairing-spec.md) implements the confirmed
 single-recording selection and pooling rules. It uses globally unique Subject IDs,

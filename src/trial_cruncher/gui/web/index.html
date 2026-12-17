@@ -38,12 +38,8 @@
       <button data-action="file-options">File options…</button>
       <button data-action="phase">Assign phases…</button>
       <button data-action="metadata">Session metadata…</button>
-      <label>MATLAB task
-        <select id="mat-task" aria-label="MATLAB task" title="MATLAB files do not record PRL or FR. Choose a task, then import. FR is not supported yet.">
-          <option value="">Choose PRL or FR</option>
-          <option value="prl">PRL</option>
-          <option value="fr">FR (not supported yet)</option>
-        </select>
+      <label title="Applies to all MATLAB files on the next import.">
+        <input id="score-mat-prl" type="checkbox" disabled> Score MATLAB as PRL
       </label>
       <button class="primary" data-action="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3"/></svg>Import recordings</button>
     </section>
@@ -65,7 +61,7 @@
       <details id="advanced-export">
         <summary>Detailed exports</summary>
         <div class="export-choices">
-          <p>Includes session, choice, and phase records, Med-PC session counters, raw MATLAB event stores and arrays, and any animal comparisons.</p>
+          <p>Advanced tables only: wide session, choice, and phase records, raw MATLAB event stores and arrays, and any animal comparisons. Choice and Outcome use the same 1 and 0 as Trials.</p>
           <button data-action="detailed-excel">Detailed Excel…</button>
           <button data-action="detailed-csv">Detailed CSV…</button>
         </div>

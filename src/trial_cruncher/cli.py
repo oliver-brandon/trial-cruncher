@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None, *, gui_launcher: Callable[[], int] | Non
         "--inspect-medpc",
         type=Path,
         metavar="FILE",
-        help=("Read one Med-PC export and print PRL choices or labeled FR, EXT, and PR counters"),
+        help="Read one PRL Med-PC export and print decoded choices and validation warnings",
     )
     args = parser.parse_args(argv)
     if args.gui:
@@ -52,33 +52,11 @@ def main(argv: list[str] | None = None, *, gui_launcher: Callable[[], int] | Non
     if args.inspect_medpc:
         from trial_cruncher.logging_config import configure_logging
         from trial_cruncher.medpc import MedPCReader
-        from trial_cruncher.medpc_session import interpret_display
         from trial_cruncher.prl import PRLNormalizer
 
         configure_logging()
         try:
             raw = MedPCReader().read(args.inspect_medpc)
-            display = interpret_display(raw)
-            if display is not None:
-                for warning in display.warnings:
-                    if warning in raw["warnings"]:
-                        continue
-                    logging.getLogger(__name__).warning(
-                        warning,
-                        extra={"path": args.inspect_medpc, "operation": "inspect_medpc"},
-                    )
-                print(
-                    json.dumps(
-                        {
-                            "source_file": str(raw["source_file"]),
-                            "source_sha256": raw["source_sha256"],
-                            **display.record(),
-                        },
-                        indent=2,
-                        allow_nan=False,
-                    )
-                )
-                return 2 if display.warnings else 0
             (session,) = PRLNormalizer().normalize(raw, args.inspect_medpc)
         except (ValueError, OSError) as exc:
             logging.getLogger(__name__).error(

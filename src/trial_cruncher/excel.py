@@ -19,7 +19,7 @@ from trial_cruncher.aggregation import SHEETS
 from trial_cruncher.analysis_metadata import ANNOTATION_COLUMNS, analysis_metadata_from_dict
 from trial_cruncher.compact_results import SOURCE_FILE
 from trial_cruncher.exclusive_file import open_exclusive
-from trial_cruncher.mat_prl import CHOOSE_TASK, FR_UNSUPPORTED
+from trial_cruncher.mat_prl import EVENTS_ONLY
 from trial_cruncher.tables import json_text
 
 MAX_ROWS = 1_048_576
@@ -167,7 +167,6 @@ def build_workbook(
     derived: dict[str, pd.DataFrame] | None = None,
     mat_events: pd.DataFrame | None = None,
     mat_arrays: pd.DataFrame | None = None,
-    medpc_info: pd.DataFrame | None = None,
 ) -> Workbook:
     """Prepare five sheets before reserving output; add Excel rules to the manifest."""
     quality = []
@@ -194,9 +193,7 @@ def build_workbook(
                     "record_type": "format_capability",
                     "metric": "behavioral metrics",
                     "metric_status": "unavailable",
-                    "reasons_json": json_text(
-                        [FR_UNSUPPORTED if item.get("mat_task") == "fr" else CHOOSE_TASK]
-                    ),
+                    "reasons_json": json_text([EVENTS_ONLY]),
                 }
             )
         session = by_source.get(item["source_file"])
@@ -233,8 +230,6 @@ def build_workbook(
         tables["MAT event stores"] = mat_events
     if mat_arrays is not None:
         tables["MAT arrays"] = mat_arrays
-    if medpc_info is not None:
-        tables["Med-PC session info"] = medpc_info
     tables.update({SHEETS[name]: table for name, table in (derived or {}).items()})
     manifest["format"] = "xlsx"
     manifest["workbook_schema_version"] = "8"

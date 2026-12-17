@@ -229,8 +229,14 @@ def _parse(payload: bytes, project_path: Path) -> Project:
         else None
     )
     mat_task = obj.get("mat_task") if version == "5" else None
-    if mat_task not in (None, "prl", "fr"):
-        raise ValueError("MATLAB task must be PRL, FR, or null.")
+    # Version 5 previously saved a non-scoring mode under a retired task name.
+    if mat_task == "fr":
+        mat_task = None
+        note = "The saved MATLAB task was retired. MATLAB files will open as events only."
+        update_message = " ".join(filter(None, (update_message, note)))
+        configuration_updated = True
+    elif mat_task not in (None, "prl"):
+        raise ValueError("MATLAB task must be PRL or null.")
     if version in ("2", "3"):
         note = "Removed cohort and session order from project metadata."
         if version == "3" and plan is not None:
@@ -338,8 +344,8 @@ def save_project(
     _protect_sources(path, sources)
     if any(not isinstance(s.analysis_metadata, AnalysisMetadata) for s in sources):
         raise ValueError("Analysis metadata must contain validated AnalysisMetadata records.")
-    if mat_task not in (None, "prl", "fr"):
-        raise ValueError("MATLAB task must be PRL, FR, or null.")
+    if mat_task not in (None, "prl"):
+        raise ValueError("MATLAB task must be PRL or null.")
     checks = check_sources({s.path: s.sha256 for s in sources})
     observed = {c.path: c.current_sha256 for c in checks}
     sources = tuple(

@@ -10,6 +10,16 @@ import pytest
 
 from trial_cruncher.medpc import MedPCReader, MedPCReadError
 from trial_cruncher.prl import PRLNormalizer
+from trial_cruncher.processing import import_recording
+
+
+@pytest.mark.parametrize("program", ["Synthetic Acq lever", "Synthetic Extinction", "Synthetic PR"])
+def test_unsupported_sessions_preserve_source_without_calculations(write_export, program):
+    source = write_export(f"File: synthetic\nMSN: {program}\nE:\n  0: 5 0 4\n")
+    result = import_recording(source)
+    assert "Unsupported PRL program" in result.error
+    assert result.raw["source_text"] == source.read_text()
+    assert result.session is result.summary is result.phase_summary is None
 
 
 def normalized(path):

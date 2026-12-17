@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
 
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.mat_prl import PE1_MATCH_WINDOW_S, pe1_window_text
-from trial_cruncher.medpc_session import DISPLAY_NOTE
 from trial_cruncher.models import Event
 from trial_cruncher.phase_metrics import METRIC_LABELS as PHASE_LABELS
 from trial_cruncher.phase_metrics import PhaseSummary
@@ -322,13 +321,7 @@ class ReviewPanel(QWidget):
     def _show_mat_result(self, result: ImportResult) -> None:
         session, mat = result.session, result.mat_recording
         task = session.metadata.get("mat_task")
-        label = "Imported MATLAB recording"
-        if task == "prl":
-            label = "Imported MATLAB PRL session"
-        elif task == "fr":
-            label = "FR MATLAB session — not supported yet"
-        else:
-            label = "MATLAB recording — choose PRL or FR"
+        label = "Imported MATLAB PRL session" if task == "prl" else "MATLAB recording — events only"
         if session.warnings:
             label += f" with {len(session.warnings)} warning(s)"
         self.summary.setText(f"{result.source_file.name} — {label}")
@@ -336,26 +329,25 @@ class ReviewPanel(QWidget):
         self.summary.setText(
             self.summary.text() + f" · Analysis: {result.analysis_metadata.inclusion_status}"
         )
-        stores = session.metadata.get("mat_stores") or {}
-        info = mat.record()
-        task_line = {
-            "prl": "PRL (selected in the import bar; the file does not record the task)",
-            "fr": "FR (selected). PRL metrics were not calculated.",
-        }.get(
-            task,
-            "Not selected. Choose PRL or FR, then import. The file does not record the task.",
-        )
-        self.details.setPlainText(
-            "\n".join(
+        task_line = "PRL" if task == "prl" else "Events only"
+        details = [
+            f"Source file: {result.source_file}",
+            f"Selected filename: {session.metadata.get('subject_filename')}",
+            f"Subject: {display(session.subject_id)}",
+            f"MATLAB import: {task_line}",
+            f"Block: {display(mat.block_name)}",
+            f"Recording date: {display(mat.recording_date)}",
+            f"UTC start time: {display(mat.utc_start_time)}",
+            f"Imported phase: {display(result.imported_phase)}",
+            f"SHA-256: {mat.source_sha256}",
+            f"Reader version: {mat.record()['reader_version']}",
+            f"Event stores: {len(mat.epocs)}",
+            "Onsets and offsets use seconds on the TDT recording clock.",
+        ]
+        if task == "prl":
+            stores = session.metadata["mat_stores"]
+            details.extend(
                 (
-                    f"Source file: {result.source_file}",
-                    f"Selected filename: {session.metadata.get('subject_filename')}",
-                    f"Subject: {display(session.subject_id)}",
-                    f"MATLAB task: {task_line}",
-                    f"Block: {display(mat.block_name)}",
-                    f"Recording date: {display(mat.recording_date)}",
-                    f"UTC start time: {display(mat.utc_start_time)}",
-                    f"Imported phase: {display(result.imported_phase)}",
                     f"Rate duration (seconds): {display(session.duration_s)}",
                     f"First cue (TDT seconds): {display(session.metadata.get('mat_first_cue_s'))}",
                     "Last choice (TDT seconds): "
@@ -363,19 +355,12 @@ class ReviewPanel(QWidget):
                     f"Correct lever store: {display(stores.get('correct'))}",
                     f"Incorrect lever store: {display(stores.get('incorrect'))}",
                     f"Reward store: {display(stores.get('reward'))}",
-                    (
-                        "A press is rewarded when Pe1 falls in "
-                        f"{pe1_window_text()} "
-                        f"(constant PE1_MATCH_WINDOW_S = {PE1_MATCH_WINDOW_S}). "
-                        "Each Pe1 matches at most one press, the nearest one."
-                    ),
-                    f"SHA-256: {mat.source_sha256}",
-                    f"Reader version: {info['reader_version']}",
-                    f"Event stores: {len(mat.epocs)}",
-                    "Onsets and offsets use seconds on the TDT recording clock.",
+                    f"A press is rewarded when Pe1 falls in {pe1_window_text()} "
+                    f"(constant PE1_MATCH_WINDOW_S = {PE1_MATCH_WINDOW_S}). "
+                    "Each Pe1 matches at most one press, the nearest one.",
                 )
             )
-        )
+        self.details.setPlainText("\n".join(details))
         self.warnings.setPlainText("\n".join(session.warnings) or "No import warnings.")
         if task != "prl":
             return
@@ -416,60 +401,10 @@ class ReviewPanel(QWidget):
                 ),
             )
 
-    def _show_medpc_display(self, result: ImportResult) -> None:
-        info = result.medpc_display
-        if info is None:
-            return
-        traits = " · ".join(part for part in (info.response, info.reward) if part)
-        title = info.protocol if not traits else f"{info.protocol} · {traits}"
-        state = (
-            f"Display only, with {len(info.warnings)} warning(s)"
-            if info.warnings
-            else "Display only"
-        )
-        self.summary.setText(f"{result.source_file.name} — {state} — {title}")
-        raw = result.raw or {}
-        lines = [
-            f"Source file: {result.source_file}",
-            DISPLAY_NOTE,
-            "",
-            f"Protocol: {info.protocol}",
-            f"Response: {display(info.response)}",
-            f"Reward: {display(info.reward)}",
-            f"Program: {info.program}",
-            f"Subject: {display(info.subject_id)}",
-            f"Start date: {display(info.start_date)}",
-            "",
-            "Counters:",
-        ]
-        lines += [
-            f"{counter.label} ({counter.variable}): {display(counter.value)}"
-            for counter in info.counters
-        ]
-        if raw:
-            lines += [
-                "",
-                "Original headers:",
-                *[f"{key}: {value}" for key, value in raw["headers"].items()],
-                "",
-                f"SHA-256: {raw['source_sha256']}",
-                f"Reader version: {raw['reader_version']}",
-            ]
-            self.source.setPlainText(raw["source_text"])
-        self.details.setPlainText("\n".join(lines))
-        self.warnings.setPlainText("\n".join(info.warnings) or "No import warnings.")
-        self.show_analysis_metadata(result.source_file, result.analysis_metadata)
-        self.summary.setText(
-            self.summary.text() + f" · Analysis: {result.analysis_metadata.inclusion_status}"
-        )
-
     def show_result(self, result: ImportResult) -> None:
         self.clear()
         raw, session = result.raw, result.session
         mat = result.mat_recording
-        if result.display_only:
-            self._show_medpc_display(result)
-            return
         if session is not None and mat is not None and session.metadata.get("format") == "tdt_mat":
             self._show_mat_result(result)
             return
