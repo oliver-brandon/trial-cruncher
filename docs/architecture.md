@@ -49,6 +49,13 @@ sort order before paging. All displayed counts, ratios and denominators come fro
 the Python models. Both export buttons call the existing exporters with their source
 verification and overwrite protection.
 
+`trial_review.py` projects the reviewed session and phase evidence onto pages
+of trials. It uses the same `strategy_observation` rule as the phase calculator,
+the stored error classifications and criterion, and a bounded lookback for rolling
+accuracy. `trialPage` serves only the inspected recording. `metricHint` looks up
+an imported result in memory. The bundled `timeline.js` component renders those
+values and handles highlighting, keyboard movement and chart interaction.
+
 ## Concise results
 
 `compact_results.py` supplies the shared metric columns for concise exports and the Sessions view.

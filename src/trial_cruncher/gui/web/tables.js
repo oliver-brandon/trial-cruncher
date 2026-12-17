@@ -3,6 +3,7 @@
   let bridge, currentState, view = "data", selected = null, detailTab = "Trials";
   let offset = 0, choiceOffset = 0, sortColumn = -1, descending = false, request = 0, detailRequest = 0;
   let matStore = "", matVector = "onsets";
+  let rollingWindow = 5, metricKey = "", detailPath = null;
   let sourceFormat = "medpc";
   const size = 100;
   const widths = new Map();
@@ -17,11 +18,44 @@
   };
   const call = (name, data, done = () => {}) => bridge.action(name, JSON.stringify(data), done);
   const parse = value => { try { return JSON.parse(value); } catch { return {}; } };
+  function exploreMetric(key) {
+    metricKey = key;
+    detailTab = "Trials";
+    choiceOffset = 0;
+    detailSnapshot = "";
+    $("inspector-content").scrollTop = 0;
+    const mode = $("view-mode");
+    if (mode.value === "Batch only") {
+      mode.value = "Split view";
+      mode.dispatchEvent(new Event("change"));
+    }
+    showDetail();
+  }
+  function metricLink(cell, metric, activate, path) {
+    cell.classList.add("metric-link");
+    if (metric.fraction) cell.append(node("span", " (" + metric.fraction + ")", "metric-fraction"));
+    const hint = "Open contributing trials";
+    cell.title = [metric.hint || cell.title, hint].filter(Boolean).join("\n");
+    if (path) {
+      const initial = cell.title;
+      const loadHint = () => bridge.metricHint(path, metric.id, text => {
+        cell.title = text ? text + "\n" + hint : initial;
+      });
+      cell.onmouseenter = cell.onfocus = loadHint;
+    }
+    cell.tabIndex = 0;
+    cell.onclick = event => { event.stopPropagation(); activate(); };
+    cell.onkeydown = event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault(); event.stopPropagation(); activate();
+      }
+    };
+  }
   function table(headers, rows, onSort, onSelect, columns = headers.map((_, i) => i), numeric = [], scope = `batch:${view}`, descriptions = []) {
     const table = node("table"), head = node("thead"), hr = node("tr");
     table.classList.add("resizable-table");
     const colgroup = node("colgroup");
-    const dataWidths = [180, 100, 90, 82, 94, 100, 94, 90, 110, 90, 90, 90, 90, 100, 90];
+    const dataWidths = [180, 100, 90, 82, 94, 134, 116, 108, 148, 134, 134, 134, 134, 100, 90];
     const columnWidths = headers.map((label, column) =>
       widths.get(`${scope}:${columns[column]}`) ||
         (scope === "batch:data" ? dataWidths[column] : /file|metric/i.test(label) ? 210 : /reason|detail/i.test(label) ? 330 :
@@ -32,7 +66,8 @@
       table.style.width = `${columnWidths.reduce((sum, width) => sum + width, 0)}px`;
     };
     const container = scope.startsWith("inspector:") ? $("inspector-content") : $("batch-table");
-    const extra = Math.max(0, (container?.clientWidth || 0) -
+    const inset = scope.startsWith("inspector:") ? 32 : 0;
+    const extra = Math.max(0, (container?.clientWidth || 0) - inset -
       columnWidths.reduce((sum, width) => sum + width, 0));
     if (extra && columnWidths.length && !widths.has(`${scope}:${columns[columns.length - 1]}`)) {
       columnWidths[columnWidths.length - 1] += extra;
@@ -108,7 +143,10 @@
           badge.title = `Imported phase: ${row.imported_phase || "Unassigned"}. Pending phase: ${row.assigned_phase || "Unassigned"}. Re-import to apply.`;
           td.append(badge);
         }
-        if (row.path && bridge.batchTooltip && view !== "data") {
+        const metric = row.metrics?.[i];
+        if (metric) {
+          metricLink(td, metric, () => onSelect(row.path, metric.id), row.path);
+        } else if (row.path && bridge.batchTooltip && view !== "data") {
           td.onmouseenter = () => bridge.batchTooltip(view === "phase" ? "phases" : view, row.path, columns[i], value => { td.title = value; });
         }
         tr.append(td);
@@ -140,7 +178,7 @@
       const previousSelection = selected;
       selected = data.selected || null;
       $("inspect-recording").disabled = selected === null;
-      if (previousSelection !== selected) { choiceOffset = 0; matStore = ""; showDetail(); }
+      if (previousSelection !== selected) { choiceOffset = 0; matStore = ""; metricKey = ""; showDetail(); }
       const batchData = {...data};
       delete batchData.selected;
       delete batchData.selected_position;
@@ -165,13 +203,18 @@
       box.replaceChildren(table(data.headers, data.rows, col => {
         descending = sortColumn === col ? !descending : false; sortColumn = col; offset = 0;
         call("sort", {view, column: col, descending}, showBatch);
-      }, path => {
+      }, (path, key) => {
+        if (selected !== path) metricKey = "";
         selected = path; choiceOffset = 0; matStore = "";
         document.querySelectorAll("#batch-table tr[data-path]").forEach(row => {
           row.classList.toggle("selected", row.dataset.path === path);
           row.setAttribute("aria-selected", row.dataset.path === path ? "true" : "false");
         });
-        call("select", {path}, showDetail);
+        call("select", {path}, () => {
+          if (selected !== path) return;
+          if (key) exploreMetric(key);
+          else showDetail();
+        });
       }, data.columns, data.numeric, `batch:${view}`, data.descriptions), pager(data.total, offset, n => { offset = n; showBatch(); }));
       box.scrollLeft = scrollX; box.scrollTop = scrollY;
       if (focused) [...box.querySelectorAll("tr[data-path]")].find(row => row.dataset.path === focused)?.focus({preventScroll: true});
@@ -182,9 +225,18 @@
   function showDetail() {
     const seq = ++detailRequest;
     const section = detailTab === "MAT events" && matStore ? `MAT events:${matStore}:${matVector}` : detailTab;
-    bridge.detailSection(section, choiceOffset, size, raw => {
+    const renderSection = raw => {
       if (seq !== detailRequest) return;
-      const data = parse(raw); if (!("content" in data)) return;
+      const data = parse(raw);
+      if (!("content" in data)) {
+        detailSnapshot = "";
+        $("inspector-content").replaceChildren(node("p", data.error || "Recording unavailable."));
+        return;
+      }
+      if (detailPath !== data.path) {
+        detailPath = data.path;
+        $("inspector-content").scrollTop = 0;
+      }
       const nextFormat = data.source_format || "medpc";
       const changedFormat = nextFormat !== sourceFormat;
       sourceFormat = nextFormat;
@@ -219,15 +271,27 @@
         box.append(node("p", content.note));
         if (detailTab === "Session metrics") {
           const cards = node("div", undefined, "metric-cards");
-          for (const row of content.table.rows.filter(row => ["Recorded choices", "Correct choices", "Incorrect choices", "Proportion correct", "Trials/min (Med-PC)", "Trials/min (MATLAB cue-based)"].includes(row[0]))) {
+          for (const [i, row] of content.table.rows.entries()) {
+            if (!["Recorded choices", "Correct choices", "Incorrect choices", "Proportion correct", "Trials/min (Med-PC)", "Trials/min (MATLAB cue-based)"].includes(row[0])) continue;
             const card = node("div", undefined, "metric-card");
             card.dataset.metric = row[0].toLowerCase().replace(/[^a-z]+/g, "-");
             card.append(node("span", row[0]), node("strong", row[1]));
+            const metric = content.metrics?.[i];
+            if (metric) {
+              card.setAttribute("role", "button");
+              metricLink(card, metric, () => exploreMetric(metric.id));
+            }
             cards.append(card);
           }
           box.append(cards);
         }
-        box.append(table(content.table.headers, content.table.rows, null, null, undefined, undefined, `inspector:${detailTab}`));
+        const metricTable = table(content.table.headers, content.table.rows, null, null, undefined, undefined, `inspector:${detailTab}`);
+        content.metrics?.forEach((metric, i) => {
+          const row = metricTable.tBodies[0].rows[i];
+          for (const cell of row.cells) cell.title = metric.hint;
+          metricLink(row.cells[1], metric, () => exploreMetric(metric.id));
+        });
+        box.append(metricTable);
         const details = node("details"), summary = node("summary", "Diagnostics"), pre = node("pre", content.diagnostics);
         details.open = wasOpen; details.append(summary, pre); box.append(details);
       } else if (detailTab === "MAT events") {
@@ -266,14 +330,31 @@
           }
         }
       } else if (detailTab === "Decoded choices" || detailTab === "Trials") {
+        const choices = table(content.headers, content.rows, null, null, undefined, undefined, `inspector:${detailTab}`);
+        const pages = pager(content.total, choiceOffset, n => {
+          choiceOffset = n;
+          box.scrollTop = 0;
+          showDetail();
+        });
+        if (detailTab === "Trials") {
+          choices.classList.add("trial-table");
+          box.append(pages);
+          window.TrialTimeline.render(box, content, choices, {
+            metric: metricKey,
+            onMetric: key => { metricKey = key; },
+            onWindow: value => { rollingWindow = value; showDetail(); },
+          });
+        }
         if (content.note) box.append(node("p", content.note));
-        box.append(table(content.headers, content.rows, null, null, undefined, undefined, `inspector:${detailTab}`));
-        box.append(pager(content.total, choiceOffset, n => { choiceOffset = n; showDetail(); }));
+        box.append(choices);
+        if (detailTab !== "Trials") box.append(pages);
       } else {
         box.append(node("pre", content || "No information available."));
       }
       box.scrollTop = scroll;
-    });
+    };
+    if (section === "Trials") bridge.trialPage(choiceOffset, size, rollingWindow, renderSection);
+    else bridge.detailSection(section, choiceOffset, size, renderSection);
   }
 
   let initialized = false, timer, lastNativeTab, pendingSearch = null;
@@ -281,7 +362,7 @@
     if (initialized) return; initialized = true;
     tabs.forEach(name => {
       const button = node("button", name); button.dataset.detail = name;
-      button.onclick = () => { detailTab = name; choiceOffset = 0; showDetail(); };
+      button.onclick = () => { detailTab = name; choiceOffset = 0; $("inspector-content").scrollTop = 0; showDetail(); };
       $("inspector-tabs").append(button);
     });
     document.querySelectorAll("[data-batch]").forEach(button => button.onclick = () => {

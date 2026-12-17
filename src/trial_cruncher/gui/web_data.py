@@ -5,14 +5,20 @@ and the distinction between unavailable and zero-valued observations.
 """
 
 import math
-from itertools import islice
 from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import Qt
 
-from trial_cruncher.compact_results import COLUMN_GUIDE, DATA_COLUMNS, data_reasons, trial_values
+from trial_cruncher.compact_results import COLUMN_GUIDE, DATA_COLUMNS, data_reasons, encoded_flag
 from trial_cruncher.gui.window import MainWindow
+from trial_cruncher.trial_review import (
+    CRITERION,
+    DEFAULT_WINDOW,
+    evidence_hint,
+    metric_evidence,
+    timeline_page,
+)
 
 MAX_PAGE_SIZE = 500
 
@@ -35,6 +41,34 @@ _PHASE_COLUMNS = {
     "Trials/min": 29,
 }
 _PHASE_LEADING = (0, 3, *(_PHASE_COLUMNS[key] for key in DATA_COLUMNS))
+
+
+def _metric_cells(entry, view: str, columns) -> dict[int, dict]:
+    source = entry.source if view == "phases" else entry
+    if not source.result or source.source_issue or not source.result.summary:
+        return {}
+    evidence = metric_evidence(source.result)
+    if view == "data":
+        by_column = {item["column"]: key for key, item in evidence.items()}
+        keys = {i: by_column.get(name) for i, name in enumerate(DATA_COLUMNS, 2)}
+    else:
+        keys = {}
+        for i, column in enumerate(columns):
+            if view == "phases" and column == 11:
+                keys[i] = CRITERION
+            elif view == "phases" and column in _PHASE_COLUMNS.values():
+                metric = entry.metric(column)
+                if metric:
+                    keys[i] = metric.name
+            elif view == "sessions" and (6 <= column <= 11 or column == 13):
+                metric = entry.metric(column)
+                if metric:
+                    keys[i] = metric.name
+    return {
+        i: {"id": key, "fraction": evidence[key]["fraction"]}
+        for i, key in keys.items()
+        if key in evidence
+    }
 
 
 def _bounds(offset: int, limit: int) -> tuple[int, int]:
@@ -93,6 +127,7 @@ def batch(window: MainWindow, view: str, offset: int = 0, limit: int = 100) -> d
         rows.append(
             {
                 "path": str(path),
+                "metrics": _metric_cells(entry, view, columns),
                 "cells": [str(proxy.index(position, col).data() or "") for col in columns],
                 "pending_phase": bool(
                     result and result.session and assigned_phase != imported_phase
@@ -163,6 +198,7 @@ def compact_batch(window: MainWindow, offset: int, limit: int) -> dict:
         rows.append(
             {
                 "path": str(entry.path),
+                "metrics": _metric_cells(entry, "data", ()),
                 "cells": cells,
                 "state_detail": entry.source_issue or (entry.result.error if entry.result else ""),
                 "tooltips": [
@@ -294,26 +330,37 @@ def _mat_section(window: MainWindow, section: str, offset: int, limit: int) -> d
     }
 
 
-def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int = 100) -> dict:
+def detail_section(
+    window: MainWindow,
+    section: str,
+    offset: int = 0,
+    limit: int = 100,
+    *,
+    rolling_window: int = DEFAULT_WINDOW,
+) -> dict:
     """Read only the active inspector section, with bounded choice pages."""
     offset, limit = _bounds(offset, limit)
     review = window.review
+    path = window._reviewed_path
+    result = window.import_results.get(path) if path not in window._source_issues else None
     if section == "MAT events" or section.startswith("MAT events:"):
         content = _mat_section(window, section, offset, limit)
     elif section == "Trials":
-        path = window._reviewed_path
-        result = window.import_results.get(path)
-        session = (
-            result.session
-            if result and not result.error and path not in window._source_issues
-            else None
-        )
-        total = review.choice_model.rowCount() if session else 0
+        session = result.session if result and not result.error else None
+        events = session.events if session else ()
         content = {
             "headers": ["Trial", "Choice", "Outcome"],
-            "rows": list(islice(trial_values(session), offset, offset + limit)) if session else [],
-            "total": total,
+            "rows": [
+                (
+                    i,
+                    encoded_flag(e.attributes.get("correct")),
+                    encoded_flag(e.attributes.get("rewarded")),
+                )
+                for i, e in enumerate(events[offset : offset + limit], offset + 1)
+            ],
+            "total": len(events),
             "offset": offset,
+            "timeline": timeline_page(result, offset, limit, rolling_window) if session else {},
             "note": (
                 "Choice: 1 = correct, 0 = incorrect. Outcome: 1 = rewarded, "
                 "0 = unrewarded. — = unavailable."
@@ -352,8 +399,25 @@ def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int
         if section not in fields:
             raise ValueError("Unknown inspector section.")
         content = fields[section].toPlainText()
+    if (
+        section in ("Session metrics", "Phase metrics")
+        and result
+        and result.summary
+        and result.phase_summary
+    ):
+        metrics = (
+            result.summary.metrics if section == "Session metrics" else result.phase_summary.metrics
+        )
+        evidence = metric_evidence(result)
+        content["metrics"] = [
+            {
+                "id": m.name,
+                "fraction": evidence[m.name]["fraction"],
+                "hint": evidence_hint(result, m.name),
+            }
+            for m in metrics
+        ]
     summary = review.summary.text()
-    path = window._reviewed_path
     index = window.overview.model.index_for_path(path)
     if index.isValid():
         row = window.overview.model.row(index.row())
@@ -368,7 +432,6 @@ def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int
                     f" · Imported phase: {imported or 'Unassigned'}. "
                     f"Re-import to apply: {pending or 'Unassigned'}."
                 )
-    result = window.import_results.get(path)
     source_format = (
         "tdt_mat"
         if result and result.session and result.session.metadata.get("format") == "tdt_mat"
@@ -380,6 +443,7 @@ def detail_section(window: MainWindow, section: str, offset: int = 0, limit: int
         else None
     )
     return {
+        "path": str(path) if path else None,
         "summary": summary,
         "content": content,
         "source_format": source_format,

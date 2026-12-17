@@ -64,8 +64,8 @@ def test_data_view_and_compact_exports(app, phase_input, tmp_path, monkeypatch):
             )
         )
         rows_by_path = {row["path"]: row["cells"] for row in rendered}
-        assert float(rows_by_path[str(good)][5]) == 0.75
-        assert float(rows_by_path[str(zero)][5]) == 0
+        assert rows_by_path[str(good)][5] == "0.7500 (3/4)"
+        assert rows_by_path[str(zero)][5] == "0.0000 (0/2)"
         assert rows_by_path[str(bad)][5] == "Withheld"
         js(
             f"Array.from(document.querySelectorAll('#batch-table tbody tr')).find("

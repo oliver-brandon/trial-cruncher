@@ -187,6 +187,18 @@ re-import, and confirm session summaries still show while phase metrics are
 unavailable. Export both formats and verify phase rows, annotations, and manifest
 configuration hashes. Native Excel rendering needs separate verification.
 
+## Trial timeline
+
+Run `TRIAL_CRUNCHER_WEBENGINE_TESTS=1 pytest -q tests/test_trial_review.py` with
+the Qt settings above. The synthetic Med-PC and MATLAB examples share a known
+sequence. Check that the fourth choice completes criterion, that trials 2→3 and
+3→4 are successful correct win-stays, and that 5→6 is the only eligible incorrect
+win-stay and fails. The tests also check window boundaries, a transition across
+pages, original source positions, missing phase, empty inputs, withholding,
+clearing stale results, and keyboard and pointer interaction. The compact
+export tests exercise the underlying numeric values independently of the
+fractions displayed in the interface.
+
 ## Project and freshness verification
 
 `tests/test_projects.py` and `tests/test_project_gui.py` cover valid/malformed project

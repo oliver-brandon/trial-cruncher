@@ -10,7 +10,7 @@ not need to have trials.
 ## Quick start for a recording batch
 
 1. In **Import**, add the files or folder and assign phases and treatments. For MATLAB PRL batches, check **Score MATLAB as PRL**. Choose **Import recordings**.
-2. In **Review → Sessions**, read one row per recording. Hover over a column for its meaning or an unavailable metric for its reason. Select a row and choose **Inspect recording** to review the source details. MAT recordings show their event stores and arrays.
+2. In **Review → Sessions**, hover over a PRL metric for its evidence or click the value to highlight contributing trials. Select a row and choose **Inspect recording** to explore the [timeline](#explore-a-prl-recording) and source details.
 3. In **Export**, edit **Folder name** if desired, then choose **Save Excel workbook…**. Start with **Data**, use **Trials** for each choice, and use **Metadata** to look up a recording or a blank result. Raw MATLAB event stores and arrays are under **Detailed exports**.
 
 ## Current functionality
@@ -187,6 +187,41 @@ sessions. Select **Errors and criterion**, **Win-stay**, **Lose-shift**, **Sessi
 to see the relevant values and denominators together. Search or filter by imported
 phase/status; click a row for details. Zero denominators remain zero while undefined
 ratios say **Unavailable**. See [batch phase results](docs/batch-phase-results.md).
+
+## Explore a PRL recording
+
+Open **Trials** in the inspector for a Med-PC or scored MATLAB recording. The
+timeline and table use the same one-based trial numbers as the compact export.
+Hover over a marker to see the choice, outcome, time, source position and rolling
+accuracy. Click to keep that trial selected. Use Left/Right, Home or End to move
+through the visible page. Click a trial row to find its marker.
+
+- Green markers on the upper row are correct choices. Red markers on the lower
+  row are incorrect. Filled markers indicate reward and hollow markers indicate
+  no reward.
+- The dashed line follows the third consecutive correct choice in the first
+  qualifying run. Errors before that boundary are perseverative and errors after
+  it are regressive. If the criterion is never reached, all errors are
+  perseverative. Assign a phase and re-import to see these classifications.
+- The purple curve shows the proportion correct in the last **5** choices by
+  default. Set the window to 1–100 trials. The curve starts at the first complete
+  window and continues across pages. See the [definition and example](docs/metrics.md#rolling-proportion-correct-in-the-trial-inspector).
+
+Choose **Highlight** or click a metric value in the batch or inspector. A value
+of **0.0000 (0/1)** means zero successes in one opportunity. **Unavailable (0/0)**
+means there were no opportunities. Orange rings mark contributing trials or
+successful pair starts. Thin light rings show other eligible observations.
+Expand the list to read trial numbers or pairs such as **7→8**. The first trial
+provides the choice and reward that qualify the pair. The last trial cannot start
+a pair. Counts cover the full recording, while the highlights and list cover the
+current page of up to 100 trials.
+
+For a withheld choice sequence, review **Warnings and checks** and the source
+records. MATLAB **Events only** imports keep their raw event inspector. The
+timeline, highlights, and rolling window are review controls. The compact CSV
+and Excel exports retain their original numeric columns and values.
+
+## Export results
 
 Use **Export results…** to choose CSV or Excel and a parent folder. The application
 suggests `YYYYMMDD-trial-cruncher-export-projectname` using the local date and saved

@@ -38,6 +38,23 @@ single-recording selection and pooling rules. It uses globally unique Subject ID
 one project per analysis, metric-specific valid animal counts, and the individual
 values for condition and phase comparisons.
 
+## Rolling proportion correct in the trial inspector
+
+`prl.review.rolling_proportion_correct` version 1 is a display-only proportion
+from 0 to 1. For a window of W recorded choices (1–100, default 5), the point
+at one-based trial t is the number of correct choices from t − W + 1 through t,
+divided by W. The point includes trial t. The first W − 1 trials have no value.
+For example, with W = 3 and choices 1, 0, 1, 1, 1, the first two points are
+missing, followed by 2/3, 2/3, and 3/3.
+
+Use one validated PRL session in recorded order, including short sessions and
+unrewarded choices. Med-PC padding and duplicate MATLAB edges have already been
+removed by normalization. Windows span display pages but never cross recordings.
+The curve requires an available session choice count. A missing phase prevents
+criterion and strategy annotations but still permits the session curve. A
+withheld sequence has no curve or metric contributions. Window selection
+affects only the inspector. Project files and exports contain no rolling metric.
+
 ## Required metric specification template
 
 Copy this template into a paradigm document and link it here when implementing one.

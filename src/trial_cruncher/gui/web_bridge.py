@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 from trial_cruncher.analysis_sort import SHEETS, validate_analysis_sorts
 from trial_cruncher.gui import preferences, web_animal, web_assignments, web_data
 from trial_cruncher.gui.window import MainWindow
+from trial_cruncher.trial_review import evidence_hint
 
 
 class WebBridge(QObject):
@@ -202,6 +203,27 @@ class WebBridge(QObject):
             )
         except (ValueError, TypeError, KeyError) as exc:
             return json.dumps({"error": str(exc)})
+
+    @Slot(int, int, int, result=str)
+    def trialPage(self, offset: int, limit: int, rolling_window: int) -> str:
+        try:
+            return json.dumps(
+                web_data.detail_section(
+                    self.window, "Trials", offset, limit, rolling_window=rolling_window
+                ),
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+        except (ValueError, TypeError, KeyError) as exc:
+            return json.dumps({"error": str(exc)})
+
+    @Slot(str, str, result=str)
+    def metricHint(self, path: str, metric_id: str) -> str:
+        candidate = Path(path)
+        result = self.window.import_results.get(candidate)
+        if result is None or candidate in self.window._source_issues:
+            return ""
+        return evidence_hint(result, metric_id)
 
     @Slot(result=str)
     def animalConfig(self) -> str:

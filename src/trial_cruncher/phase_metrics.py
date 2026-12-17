@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from functools import cached_property
 from pathlib import Path
 
-from trial_cruncher.models import MetricResult, Session
+from trial_cruncher.models import Event, MetricResult, Session
 from trial_cruncher.prl_metrics import PRLSessionSummary, calculate_prl_summary
 
 DEFINITION_SET = "prl-medpc-phase-behavior"
@@ -24,6 +24,20 @@ METRIC_LABELS = {
     "prl.phase.lose_shift_incorrect": "Lose-shift, incorrect lever",
 }
 STRATEGIES = tuple(METRIC_LABELS)[4:]
+_STRATEGY_BY_OUTCOME = {
+    (True, True): "prl.phase.win_stay_correct",
+    (False, True): "prl.phase.win_stay_incorrect",
+    (True, False): "prl.phase.lose_shift_correct",
+    (False, False): "prl.phase.lose_shift_incorrect",
+}
+
+
+def strategy_observation(current: Event, following: Event) -> tuple[str, bool]:
+    """Classify one validated adjacent pair in a fixed-contingency phase."""
+    correct = current.attributes["correct"]
+    rewarded = current.attributes["rewarded"]
+    stayed = correct == following.attributes["correct"]
+    return _STRATEGY_BY_OUTCOME[correct, rewarded], stayed == rewarded
 
 
 @dataclass(frozen=True)
@@ -132,7 +146,6 @@ def calculate_prl_summaries(
     if not reasons:
         events = session.events
         correct = [event.attributes["correct"] for event in events]
-        rewarded = [event.attributes["rewarded"] for event in events]
         n, n_correct = len(events), sum(correct)
         k = None
         streak = 0
@@ -146,16 +159,14 @@ def calculate_prl_summaries(
         regressive = sum(not c for c in correct[k:]) if k else 0
         # The conditioning choice supplies the lever and reward. Collect all four
         # denominators and their successes in a single pass over adjacent choices.
-        categories = ((True, True), (False, True), (True, False), (False, False))
-        eligible = dict.fromkeys(categories, 0)
-        successes = dict.fromkeys(categories, 0)
+        eligible = dict.fromkeys(STRATEGIES, 0)
+        successes = dict.fromkeys(STRATEGIES, 0)
         for i in range(n - 1):
-            category = (correct[i], rewarded[i])
+            category, success = strategy_observation(events[i], events[i + 1])
             eligible[category] += 1
-            stayed = correct[i] == correct[i + 1]
-            if stayed == rewarded[i]:
+            if success:
                 successes[category] += 1
-        strategies = tuple(RatioEvidence(successes[key], eligible[key]) for key in categories)
+        strategies = tuple(RatioEvidence(successes[key], eligible[key]) for key in STRATEGIES)
         diagnostics = PhaseDiagnostics(
             n,
             n_correct,
