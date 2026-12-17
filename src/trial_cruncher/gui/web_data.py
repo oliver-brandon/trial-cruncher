@@ -163,7 +163,9 @@ def compact_batch(window: MainWindow, offset: int, limit: int) -> dict:
         if usable:
             values = entry.compact_values
         else:
-            subject = result.raw["headers"].get("Subject") if result and result.raw else None
+            subject = entry.annotation.subject_id or (
+                result.raw["headers"].get("Subject") if result and result.raw else None
+            )
             values = (subject, window.phase_assignments.get(entry.path), entry.annotation.condition)
             values += (None,) * (len(DATA_COLUMNS) - len(values))
         values = (entry.path.name, entry.quality, *values)

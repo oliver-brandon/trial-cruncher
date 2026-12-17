@@ -22,6 +22,9 @@ from trial_cruncher.projects import load_project, save_project
         {"included": 0},
         {"condition": 1},
         {"condition": ""},
+        {"subject_id": ""},
+        {"subject_id": " M17 "},
+        {"subject_id": 17},
         {"version": "future"},
     ],
 )
@@ -70,7 +73,14 @@ def test_project_roundtrip_and_legacy_not_reviewed_migration(phase_input, tmp_pa
     assert loaded.project == saved.project
     assert {s.path: s.analysis_metadata for s in loaded.project.sources} == metadata
     data = json.loads(target.read_text(encoding="utf-8"))
-    assert data["schema_version"] == "5"
+    assert data["schema_version"] == "6"
+    v5 = json.loads(json.dumps(data))
+    v5["schema_version"] = "5"
+    for item in v5["sources"]:
+        item["analysis_metadata"].pop("subject_id")
+        item["analysis_metadata"]["version"] = "2"
+    target.write_text(json.dumps(v5))
+    assert {s.path: s.analysis_metadata for s in load_project(target).project.sources} == metadata
     data["schema_version"] = "1"
     data.pop("analysis_plan")
     data.pop("analysis_sorts")
@@ -212,3 +222,75 @@ def test_inclusion_does_not_override_strict_withholding(phase_input):
     assert result.analysis_metadata.included is True
     assert all(m.value is None for m in result.summary.metrics)
     assert all(m.value is None for m in result.phase_summary.metrics)
+
+
+def test_subject_id_override_preserves_raw_provenance_and_pools_across_formats(
+    phase_input, tmp_path
+):
+    from scipy.io import savemat
+
+    from trial_cruncher.aggregation import AnalysisPlan, build_analysis
+    from trial_cruncher.processing import import_recording
+
+    medpc = phase_input((1, 1, 1, 7), name="medpc_acq.txt")
+    mat = tmp_path / "20261201_M17_rev.mat"
+    savemat(
+        mat,
+        {
+            "data": {
+                "epocs": {
+                    "CL1_": {"onset": [2.0, 4.0, 6.0]},
+                    "IL1_": {"onset": [8.0]},
+                    "Pe1_": {"onset": [2.02, 4.02, 6.02]},
+                    "St1_": {"onset": [1.0]},
+                }
+            }
+        },
+    )
+    assignments = {
+        medpc: AnalysisMetadata("Vehicle", True, subject_id="M17"),
+        mat: AnalysisMetadata("Vehicle", True, subject_id="M17"),
+    }
+    results = {
+        medpc: import_recording(medpc, "Acquisition", assignments[medpc]),
+        mat: import_recording(mat, "Reversal", assignments[mat], mat_task="prl"),
+    }
+    assert results[medpc].session.subject_id == "0007"
+    assert results[mat].session.subject_id == "20261201"
+    assert results[medpc].effective_subject_id == "M17"
+    assert results[mat].effective_subject_id == "M17"
+
+    compact_dir = export_import_results(
+        results, [medpc, mat], tmp_path, "csv", assignments=assignments, profile="compact"
+    )
+    with (compact_dir / "data.csv").open(newline="", encoding="utf-8") as stream:
+        data_rows = list(csv.DictReader(stream))
+    assert [row["ID"] for row in data_rows] == ["M17", "M17"]
+    with (compact_dir / "trials.csv").open(newline="", encoding="utf-8") as stream:
+        trial_rows = list(csv.DictReader(stream))
+    assert {row["ID"] for row in trial_rows} == {"M17"}
+    with (compact_dir / "metadata.csv").open(newline="", encoding="utf-8") as stream:
+        meta_by_source = {row["Source file"]: row for row in csv.DictReader(stream)}
+    assert meta_by_source[str(medpc)]["ID"] == "M17"
+    assert meta_by_source[str(medpc)]["Source ID"] == "0007"
+    assert meta_by_source[str(mat.resolve())]["ID"] == "M17"
+    assert meta_by_source[str(mat.resolve())]["Source ID"] == "20261201"
+
+    detailed_dir = export_import_results(
+        results, [medpc, mat], tmp_path, "csv", assignments=assignments, profile="detailed"
+    )
+    with (detailed_dir / "sessions.csv").open(newline="", encoding="utf-8") as stream:
+        session_by_source = {row["Source file"]: row for row in csv.DictReader(stream)}
+    assert session_by_source[str(medpc)]["ID"] == "M17"
+    assert session_by_source[str(medpc)]["source_subject_id"] == "0007"
+    assert session_by_source[str(medpc)]["subject_id_override"] == "M17"
+
+    plan = AnalysisPlan("between-subjects", ("Vehicle",), ("Acquisition", "Reversal"))
+    analysis = build_analysis(plan, results, [medpc, mat], assignments)
+    comp = analysis["condition_comparison.csv"]
+    acc = comp[comp["metric"] == "prl.phase.proportion_correct"]
+    assert list(acc["ID"]) == ["M17"]
+    assert list(acc["complete"]) == [True]
+    audit = analysis["analysis_audit.csv"]
+    assert set(audit["ID"]) == {"M17"}
+    assert set(audit["source_subject_id"]) == {"0007", "20261201"}

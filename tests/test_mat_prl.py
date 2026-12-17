@@ -258,7 +258,7 @@ def test_project_saves_the_selected_matlab_task(tmp_path, phase_input):
     )
     assert saved.project.mat_task == "prl"
     assert load_project(target).project.mat_task == "prl"
-    assert json.loads(target.read_text())["schema_version"] == "5"
+    assert json.loads(target.read_text())["schema_version"] == "6"
 
 
 def test_ui_matlab_scoring_is_opt_in(app, tmp_path):
@@ -377,3 +377,59 @@ def test_one_millisecond_boundaries(tmp_path):
     _write(path, correct=[10], incorrect=[10.001], reward=[])
     result = import_recording(path, "Reversal", mat_task="prl")
     assert _value(result, "Proportion correct") is None
+
+
+def test_in_place_phase_reassignment_matches_fresh_import_without_disk_io(
+    app, tmp_path, phase_input, monkeypatch
+):
+    from trial_cruncher import matlab
+    from trial_cruncher.gui.window import MainWindow
+    from trial_cruncher.processing import apply_phase_to_result, validate_reviewed_result
+
+    mat_prl = tmp_path / "M1_rev.mat"
+    _write(mat_prl, correct=[2.0, 4.0, 6.0], incorrect=[8.0], reward=[2.02, 4.02, 6.02])
+    mat_events = tmp_path / "M2_events.mat"
+    _write(mat_events, correct=[2.0], incorrect=[], reward=[])
+    medpc = phase_input((1, 1, 1, 7), name="medpc.txt")
+
+    fresh_prl = import_recording(mat_prl, "Reversal", mat_task="prl")
+    fresh_med = import_recording(medpc, "Reversal")
+    prl_unassigned = import_recording(mat_prl, None, mat_task="prl")
+    events_unassigned = import_recording(mat_events, None, mat_task=None)
+    med_unassigned = import_recording(medpc, None)
+    assert prl_unassigned.phase_summary.status == "phase_unassigned"
+    assert med_unassigned.phase_summary.status == "phase_unassigned"
+
+    monkeypatch.setattr(
+        matlab, "read_mat_recording", lambda *_: pytest.fail("Re-read MAT file during phase edit")
+    )
+    prl_assigned = apply_phase_to_result(prl_unassigned, "Reversal")
+    events_assigned = apply_phase_to_result(events_unassigned, "Acquisition")
+    med_assigned = apply_phase_to_result(med_unassigned, "Reversal")
+
+    validate_reviewed_result(prl_assigned)
+    validate_reviewed_result(events_assigned)
+    validate_reviewed_result(med_assigned)
+    assert prl_assigned.imported_phase == "Reversal"
+    assert prl_assigned.phase_summary == fresh_prl.phase_summary
+    assert _value(prl_assigned, "Trials to criterion") == 3
+    assert events_assigned.imported_phase == "Acquisition"
+    assert med_assigned.imported_phase == "Reversal"
+    assert med_assigned.phase_summary == fresh_med.phase_summary
+
+    prl_cleared = apply_phase_to_result(prl_assigned, None)
+    validate_reviewed_result(prl_cleared)
+    assert prl_cleared.imported_phase is None
+    assert prl_cleared.phase_summary == prl_unassigned.phase_summary
+
+    window = MainWindow()
+    try:
+        window.selected_files = {mat_prl, medpc}
+        window.import_results = {mat_prl: prl_unassigned, medpc: med_unassigned}
+        window.overview.set_files((mat_prl, medpc), window.import_results)
+        window.apply_phase_assignments({mat_prl: "Reversal", medpc: "Acquisition"})
+        assert window.import_results[mat_prl].imported_phase == "Reversal"
+        assert window.import_results[medpc].imported_phase == "Acquisition"
+        assert window.import_results[mat_prl].phase_summary == fresh_prl.phase_summary
+    finally:
+        window.close()

@@ -32,6 +32,7 @@ PROVENANCE_COLUMNS = (
     "source_sha256",
     "source_file_header",
     SUBJECT,
+    "source_subject_id",
     "session_id",
     "program",
     "reader_version",
@@ -140,13 +141,15 @@ def _metric_record(metric: MetricResult) -> dict[str, Any]:
 def _provenance(session: Session, annotation: AnalysisMetadata | None = None) -> dict[str, Any]:
     metadata = session.metadata
     raw = metadata.get("raw_medpc") or metadata.get("raw_mat", {})
+    meta = annotation or AnalysisMetadata()
     return {
         "schema_version": SCHEMA_VERSION,
         "application_version": __version__,
         SOURCE_FILE: str(session.source_file),
         "source_sha256": raw.get("source_sha256"),
         "source_file_header": raw.get("headers", {}).get("File"),
-        SUBJECT: session.subject_id,
+        SUBJECT: meta.subject_id if meta.subject_id is not None else session.subject_id,
+        "source_subject_id": session.subject_id,
         "session_id": session.session_id,
         "program": metadata.get("program"),
         "reader_version": raw.get("reader_version"),
@@ -154,7 +157,7 @@ def _provenance(session: Session, annotation: AnalysisMetadata | None = None) ->
         "time_origin": metadata.get("time_origin", raw.get("time_origin")),
         "time_unit": metadata.get("time_unit", raw.get("time_unit")),
         "warnings_json": json_text(session.warnings),
-        **(annotation or AnalysisMetadata()).export_fields(),
+        **meta.export_fields(),
     }
 
 

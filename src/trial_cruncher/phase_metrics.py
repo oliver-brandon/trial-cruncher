@@ -130,7 +130,7 @@ def calculate_prl_summaries(
     config = phase_config(phase)
     reasons, codes = [], []
     if config.phase is None:
-        reasons.append("Assign a phase and re-import to calculate phase metrics.")
+        reasons.append("Assign a phase to calculate phase metrics.")
         codes.append("phase_unassigned")
     # Counts are unavailable for damaged or missing C. Undefined empty accuracy values
     # alone do not imply corrupt source data.

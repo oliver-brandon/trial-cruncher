@@ -137,6 +137,8 @@ class OverviewRow:
         if column == 1:
             return self.quality
         if column == 2:
+            if self.annotation.subject_id is not None:
+                return self.annotation.subject_id
             return session.subject_id if session else headers.get("Subject") or None
         if column == 3:
             return session.metadata.get("program") if session else headers.get("MSN") or None
@@ -169,10 +171,16 @@ class OverviewRow:
 
     def tooltip(self, column: int) -> str:
         lines = [str(self.path), f"Quality: {self.quality}"]
+        if column == 2 and self.annotation.subject_id is not None:
+            raw_subject = (self.result.source_subject_id if self.result else None) or "Unavailable"
+            lines.append(
+                f"Subject ID override: {self.annotation.subject_id} (source ID: {raw_subject})"
+            )
         if column >= 14:
             a = self.annotation
             lines += [
                 "Manual analysis metadata; independent of metric validity.",
+                f"Subject ID override: {a.subject_id or 'Unassigned'}",
                 f"Condition / treatment: {a.condition or 'Unassigned'}",
                 f"Analysis inclusion: {a.inclusion_status}",
                 f"Reason: {a.inclusion_reason or 'Not assigned'}",
@@ -210,6 +218,8 @@ class OverviewRow:
     @cached_property
     def search_text(self) -> str:
         fields = [str(self.path), *(self.text(column) for column in range(1, 5)), *self.warnings]
+        if self.result and self.result.source_subject_id:
+            fields.append(self.result.source_subject_id)
         fields.extend(self.text(column) for column in range(14, 17))
         if self.source_issue:
             fields.append(self.source_issue)

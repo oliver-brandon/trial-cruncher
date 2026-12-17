@@ -20,7 +20,7 @@ from trial_cruncher.prl import CHOICE_STORAGE_POLICY, NORMALIZER_VERSION
 from trial_cruncher.source_tracking import SourceCheck, check_sources, source_sha256
 
 PROJECT_FORMAT = "trial-cruncher-project"
-PROJECT_VERSION = "5"
+PROJECT_VERSION = "6"
 PROJECT_SUFFIX = ".tcproj.json"
 MAX_PROJECT_BYTES = 16 * 1024 * 1024
 _HASH = re.compile(r"[0-9a-f]{64}")
@@ -108,18 +108,29 @@ def _parse(payload: bytes, project_path: Path) -> Project:
         }
         | (
             {"analysis_plan"}
-            if isinstance(obj, dict) and obj.get("schema_version") in ("3", "4", "5")
+            if isinstance(obj, dict) and obj.get("schema_version") in ("3", "4", "5", "6")
             else set()
         )
         | (
             {"analysis_sorts"}
-            if isinstance(obj, dict) and obj.get("schema_version") in ("4", "5")
+            if isinstance(obj, dict) and obj.get("schema_version") in ("4", "5", "6")
             else set()
         )
-        | ({"mat_task"} if isinstance(obj, dict) and obj.get("schema_version") == "5" else set()),
+        | (
+            {"mat_task"}
+            if isinstance(obj, dict) and obj.get("schema_version") in ("5", "6")
+            else set()
+        ),
         "project",
     )
-    if obj["format"] != PROJECT_FORMAT or obj["schema_version"] not in ("1", "2", "3", "4", "5"):
+    if obj["format"] != PROJECT_FORMAT or obj["schema_version"] not in (
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+    ):
         raise ValueError("Unsupported project format or version.")
     current_configuration = analysis_configuration()
     percentage_configuration = {
@@ -174,7 +185,7 @@ def _parse(payload: bytes, project_path: Path) -> Project:
     sources, seen = [], set()
     for item in obj["sources"]:
         keys = {"path", "phase", "sha256"}
-        if obj["schema_version"] in ("2", "3", "4", "5"):
+        if obj["schema_version"] in ("2", "3", "4", "5", "6"):
             keys.add("analysis_metadata")
         _keys(item, keys, "source")
         if "analysis_metadata" in item:
@@ -183,8 +194,11 @@ def _parse(payload: bytes, project_path: Path) -> Project:
             if obj["schema_version"] in ("2", "3"):
                 expected_metadata |= {"cohort", "session_order"}
                 expected_version = "1"
-            else:
+            elif obj["schema_version"] in ("4", "5"):
                 expected_version = "2"
+            else:
+                expected_metadata |= {"subject_id"}
+                expected_version = "3"
             _keys(metadata, expected_metadata, "analysis metadata")
             if metadata["version"] != expected_version:
                 raise ValueError("Unsupported project analysis metadata version.")
@@ -217,7 +231,7 @@ def _parse(payload: bytes, project_path: Path) -> Project:
             raise ValueError("Invalid legacy analysis plan.")
         if "cohort" not in legacy_plan:
             raise ValueError("Legacy analysis plan requires a cohort.")
-    if version in ("4", "5") and obj["analysis_plan"] is not None:
+    if version in ("4", "5", "6") and obj["analysis_plan"] is not None:
         current_plan = obj["analysis_plan"]
         if not isinstance(current_plan, dict) or current_plan.get("definition_version") != "2":
             raise ValueError("Invalid project analysis plan version.")
@@ -225,10 +239,10 @@ def _parse(payload: bytes, project_path: Path) -> Project:
             raise ValueError("Invalid project analysis plan fields.")
     plan = (
         AnalysisPlan.restore(obj["analysis_plan"])
-        if version in ("3", "4", "5") and obj["analysis_plan"] is not None
+        if version in ("3", "4", "5", "6") and obj["analysis_plan"] is not None
         else None
     )
-    mat_task = obj.get("mat_task") if version == "5" else None
+    mat_task = obj.get("mat_task") if version in ("5", "6") else None
     # Version 5 previously saved a non-scoring mode under a retired task name.
     if mat_task == "fr":
         mat_task = None

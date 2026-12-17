@@ -15,6 +15,7 @@
   const workspace = $("#workspace");
   let bridge;
   let lastDefaultExportName;
+  let hasAnalysisPlan = false;
   let hydrated = false;
   let splitTimer;
   let currentPage = "import";
@@ -117,6 +118,15 @@
     $("#recursive").disabled = !!next.busy;
     $("#score-mat-prl").checked = next.mat_task === "prl";
     $("#score-mat-prl").disabled = !!next.busy;
+    hasAnalysisPlan = !!next.has_analysis_plan;
+    const includeAnalysis = $("#include-animal-analysis");
+    if (includeAnalysis) {
+      includeAnalysis.disabled = !hasAnalysisPlan || !!next.busy;
+      if (!hasAnalysisPlan) includeAnalysis.checked = false;
+      $("#compact-analysis-option").title = hasAnalysisPlan
+        ? "Excel adds the Animal Comparison sheet. CSV adds all four analysis tables."
+        : "Configure Animal analysis in Review to enable.";
+    }
     document.querySelector('[data-action="file-options"]').disabled = !!next.busy;
     document.querySelectorAll("[data-action]").forEach((button) => {
       const action = button.dataset.action;
@@ -168,7 +178,14 @@
       else if (action === "export-results") { page("export"); await call("set_workflow", {workflow: "export"}); }
       else if (action === "phase" || action === "metadata") await window.TrialAssignments.open(action, bridge);
       else if (action === "animal-analysis") await window.animal.open();
-      else if (["export-excel", "export-csv", "detailed-excel", "detailed-csv"].includes(action)) {
+      else if (["export-excel", "export-csv"].includes(action)) {
+        const payload = {folder_name: $("#export-folder-name").value};
+        if (hasAnalysisPlan && $("#include-animal-analysis")?.checked) {
+          payload.include_analysis = true;
+        }
+        await call(actions[action], payload);
+      }
+      else if (["detailed-excel", "detailed-csv"].includes(action)) {
         await call(actions[action], {folder_name: $("#export-folder-name").value});
       }
       else if (actions[action]) await call(actions[action]);

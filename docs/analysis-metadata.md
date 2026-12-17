@@ -13,6 +13,7 @@ remain distinct, including files hidden by display filters. Each row provides:
 | Field | Meaning and validation |
 |---|---|
 | Condition / treatment | One optional free-text label; leading-zero text is preserved |
+| Subject ID override | Optional free-text animal ID used in views, exports, and animal pooling while keeping the raw source ID in provenance |
 | Analysis inclusion | **Not reviewed**, **Include**, or **Exclude**; never inferred automatically |
 | Reason | Required for Exclude; optional for Include/Not reviewed |
 
@@ -26,10 +27,20 @@ editor until a reason is supplied or the edit is cancelled. Cancel preserves all
 prior assignments; Save validates every row before applying anything.
 
 Saving metadata applies it immediately to the existing reviewed records, without
-re-reading sources or recalculating metrics. This differs from phase-label edits,
-which still require re-import. Metadata editing is disabled during background work.
+re-reading sources or recalculating metrics. Phase-label edits in **Assign phases…** also recompute phase metrics immediately in memory for already imported recordings without re-reading files from disk. Both editors include **Import CSV / paste…** for uploading CSV/TSV key tables or pasting rows from Excel or Google Sheets (including Phase and metadata columns together). Editing is disabled during background work.
 Use **Save project** to persist the current annotations; closing the editor alone
 does not write a project file.
+
+Use a **File** column to match by full or relative path, filename, or unique stem.
+Without **File**, **ID** matches every session with that saved effective ID.
+A corrected recording no longer matches its old source ID. Use filenames for
+ambiguous IDs, including shared MATLAB date prefixes, or to give different
+sessions different values. Each recording may match only one row.
+
+Every row must have as many cells as the header. A blank assignment cell clears
+that field, so keep the final comma or tab for a blank last cell. Omit a column
+to keep its values unchanged. A width error or ambiguous match stops staging for
+the whole table. The editor reports unmatched keys when staging a subset.
 
 The upper **Phase results → Experiment metadata** layout shows the annotations.
 Condition and inclusion filters
@@ -60,15 +71,15 @@ assignments, import scope, or export scope. Downstream analysis can explicitly s
 
 ## Project persistence and export contract
 
-Project format **4** stores version-2 `analysis_metadata` for each source with
-`condition`, `included`, `inclusion_reason`, and `version`. Load and save validate the
+Project format **6** stores version-3 `analysis_metadata` for each source with
+`condition`, `included`, `inclusion_reason`, `subject_id`, and `version`. Formats 1 through 5 load seamlessly, preserving all existing paths, phases, hashes, plans, and annotations. Load and save validate the
 field types, normalized strings, and required exclusion reasons. Existing atomic-save, source-path/alias protection, hash checking, and compatibility
 rules remain in force.
 
 Format-1 projects can be loaded with all new fields unassigned and inclusion Not
 reviewed. Paths, phases, reference hashes, and compatible analysis settings are
 retained. The application reports the upgrade and marks it unsaved; loading alone
-does not rewrite the original project. Save explicitly writes format 4. Formats 2 and 3 preserve treatment and inclusion while migrating older annotations. See [project migration](projects.md) for how a saved analysis plan is restored. There is no
+does not rewrite the original project. Save explicitly writes format 6. Formats 2 and 3 preserve treatment and inclusion while migrating older annotations. See [project migration](projects.md) for how a saved analysis plan is restored. There is no
 attempt to reconstruct past inclusion decisions or infer annotations from raw data.
 
 Detailed export table schema **9** and workbook layout **8** write these shared columns to
@@ -76,11 +87,12 @@ Sessions, Choices, Phase metrics, and Excel Quality. Schema 8 used the names in 
 
 | Column | Serialized meaning |
 |---|---|
+| `subject_id_override` | Manual Subject ID override when assigned, otherwise missing (`ID` holds the effective ID and `source_subject_id` holds the raw source ID) |
 | `Treatment` (`analysis_condition`) | Manual condition/treatment label, or missing |
 | `analysis_included` | true / false / missing (Not reviewed) |
 | `Inclusion` (`analysis_inclusion_status`) | Included / Excluded / Not reviewed, explicitly readable |
 | `Inclusion reason` (`analysis_inclusion_reason`) | Manual reason, or missing |
-| `analysis_metadata_version` | `2` |
+| `analysis_metadata_version` | `3` |
 | `analysis_metadata_source` | manual if any annotation is assigned, otherwise unassigned |
 | `analysis_metadata_sha256` | SHA-256 of the canonical sorted-key JSON annotation object |
 
@@ -123,4 +135,4 @@ documentation-link, and diff whitespace checks. The metadata editor and read-onl
 detail view were visually inspected offscreen. Native dialogs and native Microsoft
 Excel rendering were not verified in this environment.
 
-An optional [animal analysis plan](aggregation-pairing-spec.md) adds analysis-audit, individual-animal, condition-comparison, and pooled-metric tables to detailed CSV and Excel exports. Save the plan, Included recording selections, phase assignments and per-table sort rules together in project format 4.
+An optional [animal analysis plan](aggregation-pairing-spec.md) adds analysis-audit, individual-animal, condition-comparison, and pooled-metric tables to detailed CSV and Excel exports. Save the plan, Included recording selections, phase assignments and per-table sort rules together in the project.

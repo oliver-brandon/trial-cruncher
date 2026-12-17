@@ -206,3 +206,204 @@ def test_animal_sort_uses_raw_values_before_pagination_and_missing_last(app):
         assert "animal_metrics.csv" not in window.analysis_sorts
     finally:
         window.close()
+
+
+def test_animal_chart_projection_pairing_axes_and_metrics(app, phase_input):
+    from trial_cruncher.aggregation import AnalysisPlan, build_analysis
+    from trial_cruncher.gui.web_animal import chart
+    from trial_cruncher.processing import import_medpc_file
+
+    results = {}
+
+    def add(subject, condition, phase, codes):
+        p = phase_input(codes, name=f"{subject}_{condition}_{phase}.txt")
+        p.write_text(p.read_text().replace("Subject: 0007", f"Subject: {subject}"))
+        results[p] = import_medpc_file(p, phase, AnalysisMetadata(condition, included=True))
+
+    add("001", "Vehicle", "Acquisition", (1, 1, 1, 7))
+    add("001", "Vehicle", "Reversal", (1, 7, 7, 7))
+    add("001", "Drug", "Acquisition", (1, 1, 1, 1))
+    add("001", "Drug", "Reversal", (1, 1, 1, 2, 7))
+    add("002", "Vehicle", "Acquisition", (1, 7, 1, 1))
+    add("002", "Drug", "Acquisition", (1, 1, 7, 7))
+
+    plan = AnalysisPlan("within-subjects", ("Vehicle", "Drug"), ("Acquisition", "Reversal"))
+    window = MainWindow()
+    try:
+        window.analysis_plan = plan
+        window._web_analysis_tables = build_analysis(plan, results, list(results))
+
+        by_phase = chart(window, "", "phase")
+        assert by_phase["metric"] == "prl.phase.proportion_correct"
+        assert by_phase["can_choose_axis"] is True
+        assert by_phase["pair_axis"] == "phase"
+        assert (by_phase["y_min"], by_phase["y_max"]) == (0.0, 1.0)
+        assert by_phase["ticks"] == [0, 0.25, 0.5, 0.75, 1]
+        assert [c["label"] for c in by_phase["cells"]] == [
+            "Vehicle · Acquisition",
+            "Vehicle · Reversal",
+            "Drug · Acquisition",
+            "Drug · Reversal",
+        ]
+        a1 = next(a for a in by_phase["animals"] if a["id"] == "001")
+        assert a1["segments"] == [[0, 1], [2, 3]]
+        assert a1["points"][0]["value"] == pytest.approx(0.75)
+        assert a1["points"][0]["fraction"] == "3/4"
+
+        by_cond = chart(window, "prl.phase.proportion_correct", "condition")
+        assert by_cond["pair_axis"] == "condition"
+        assert [c["label"] for c in by_cond["cells"]] == [
+            "Vehicle · Acquisition",
+            "Drug · Acquisition",
+            "Vehicle · Reversal",
+            "Drug · Reversal",
+        ]
+        a2 = next(a for a in by_cond["animals"] if a["id"] == "002")
+        assert a2["segments"] == [[0, 1]]  # Complete pair in Acquisition, missing Reversal
+
+        crit = chart(window, "criterion_choice_ordinal", "phase")
+        assert crit["unit"] == "trial"
+        assert crit["has_pooled"] is False
+        a1_crit = next(a for a in crit["animals"] if a["id"] == "001")
+        assert a1_crit["points"][0]["value"] == 3
+        assert a1_crit["points"][1]["value"] is None
+        assert "not reached" in a1_crit["points"][1]["reason"]
+
+        with pytest.raises(ValueError, match="Unknown analysis metric"):
+            chart(window, "unknown.metric", "")
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize("peak", [0, 1, 2, 3, 4, 5])
+def test_animal_chart_integer_ticks(app, phase_input, peak):
+    from trial_cruncher.aggregation import AnalysisPlan, build_analysis
+    from trial_cruncher.gui.web_animal import chart
+    from trial_cruncher.processing import import_medpc_file
+
+    path = phase_input((7,) * peak + (1, 1, 1))
+    result = import_medpc_file(path, "Reversal", AnalysisMetadata("A", included=True))
+    window = MainWindow()
+    try:
+        window.analysis_plan = AnalysisPlan("within-subjects", ("A",), ("Reversal",))
+        window._web_analysis_tables = build_analysis(window.analysis_plan, {path: result}, [path])
+        for metric, value in [
+            ("prl.incorrect_choice_count", peak),
+            ("criterion_choice_ordinal", peak + 3),
+        ]:
+            data = chart(window, metric)
+            assert data["animals"][0]["points"][0]["value"] == value
+            ticks = data["ticks"]
+            assert ticks == sorted(set(ticks))
+            assert all(isinstance(tick, int) for tick in ticks)
+            assert ticks[0] == 0 and ticks[-1] == data["y_max"] >= value
+    finally:
+        window.close()
+
+
+def test_web_animal_visual_plot_and_compact_export_toggle(app, phase_input, tmp_path, monkeypatch):
+    import json
+    import os
+
+    from openpyxl import load_workbook
+    from PySide6.QtWidgets import QFileDialog
+    from qt_helpers import javascript
+
+    from trial_cruncher.gui.web_shell import WebShell
+
+    if os.environ.get("TRIAL_CRUNCHER_WEBENGINE_TESTS") != "1":
+        pytest.skip("Requires the embedded Chromium runtime")
+
+    a = phase_input((7, 7, 1, 1, 1), name="a_veh.txt")
+    b = phase_input((1, 7, 7, 7), name="a_drug.txt")
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path))
+    shell = WebShell()
+    shell.show()
+    ctrl = shell.controller
+
+    def js(code):
+        return javascript(app, shell.page, code)
+
+    def click(selector):
+        query = f"document.querySelector({json.dumps(selector)})"
+        wait_until(app, lambda: js(f"!!{query} && !{query}.disabled"), timeout=15)
+        js(f"{query}.click()")
+
+    try:
+        wait_until(app, lambda: js("Boolean(window.trialReady)"), timeout=20)
+        ctrl.add_paths([str(a), str(b)])
+        wait_until(app, lambda: not ctrl._is_working())
+        ctrl.phase_assignments = {a: "Reversal", b: "Reversal"}
+        ctrl.metadata_assignments = {
+            a: AnalysisMetadata("Vehicle", included=True),
+            b: AnalysisMetadata("Drug", included=True),
+        }
+        click("[data-action=import]")
+        wait_until(
+            app, lambda: len(ctrl.import_results) == 2 and not ctrl._is_working(), timeout=15
+        )
+
+        click("[data-action=animal-analysis]")
+        wait_until(app, lambda: js("!!document.querySelector('#animal-dialog')"))
+        js(
+            "(() => {"
+            "const d = document.querySelector('#animal-dialog');"
+            "d.querySelector('select').value = 'within-subjects';"
+            "d.querySelectorAll('fieldset input[type=checkbox]').forEach(c => {"
+            " c.checked = true; });"
+            "d.querySelector('button.primary').click();"
+            "})()"
+        )
+        wait_until(
+            app,
+            lambda: js("document.querySelectorAll('#animal-dialog .animal-dot').length === 2"),
+            timeout=15,
+        )
+        assert js("document.querySelectorAll('#animal-dialog .animal-pair-line').length === 1")
+        assert js("document.querySelectorAll('#animal-dialog .chart-pool-mark').length === 2")
+        js("document.querySelector('#animal-dialog .animal-dot').dispatchEvent(new Event('click'))")
+        readout = js("document.querySelector('#animal-dialog .animal-chart-readout').textContent")
+        assert "ID 0007" in readout and "0.6000" in readout and "0.2500" in readout
+        js(
+            "const metric = document.querySelector('.animal-chart-metric');"
+            "metric.value = 'criterion_choice_ordinal';"
+            "metric.dispatchEvent(new Event('change'))"
+        )
+        wait_until(app, lambda: js("document.querySelectorAll('.animal-dot').length === 1"))
+        labels = js("Array.from(document.querySelectorAll('.chart-tick'), t => t.textContent)")
+        grid = js(
+            "Array.from(document.querySelectorAll('.chart-grid'), l => +l.getAttribute('y1'))"
+        )
+        dot_y = js("+document.querySelector('.animal-dot').getAttribute('cy')")
+        ticks = [int(label) for label in labels]
+        assert ticks == sorted(set(ticks))
+        # Criterion was reached at trial 5. Project each label from the plotted dot and baseline.
+        for tick, y in zip(ticks, grid, strict=True):
+            assert y == pytest.approx(grid[0] + (dot_y - grid[0]) * tick / 5)
+        js("document.querySelector('#animal-dialog').close()")
+        wait_until(app, lambda: js("!document.querySelector('#animal-dialog')"))
+
+        click("[data-workflow=export]")
+        wait_until(app, lambda: js("!document.querySelector('#include-animal-analysis').disabled"))
+        assert "Animal Comparison" in js("document.querySelector('#compact-analysis-option').title")
+        click("#include-animal-analysis")
+        js("document.querySelector('#export-folder-name').value = 'with-animal-sheets'")
+        click("[data-action=export-excel]")
+        wait_until(
+            app,
+            lambda: (
+                bool(list(tmp_path.glob("with-animal-sheets/results.xlsx")))
+                and not ctrl._is_working()
+            ),
+            timeout=20,
+        )
+        book = load_workbook(tmp_path / "with-animal-sheets" / "results.xlsx", read_only=True)
+        assert book.sheetnames == ["Data", "Trials", "Metadata", "Animal Comparison"]
+        assert book["Animal Comparison"]["A2"].value == "0007"
+        manifest = json.loads((tmp_path / "with-animal-sheets" / "manifest.json").read_text())
+        assert manifest["sheets"] == book.sheetnames
+        assert manifest["aggregation"]["tables"] == ["Animal Comparison"]
+        book.close()
+    finally:
+        shell.close()
+        app.processEvents()

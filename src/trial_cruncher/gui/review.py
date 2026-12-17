@@ -308,6 +308,7 @@ class ReviewPanel(QWidget):
                     "Manual study annotations — independent of metric validity.",
                     "Included, Excluded, and Not reviewed records all remain in exports.",
                     "",
+                    f"Subject ID override: {a.subject_id or 'Unassigned'}",
                     f"Condition / treatment: {a.condition or 'Unassigned'}",
                     f"Analysis inclusion: {a.inclusion_status}",
                     f"Reason: {a.inclusion_reason or 'Not assigned'}",
@@ -330,10 +331,13 @@ class ReviewPanel(QWidget):
             self.summary.text() + f" · Analysis: {result.analysis_metadata.inclusion_status}"
         )
         task_line = "PRL" if task == "prl" else "Events only"
+        subject_text = display(result.effective_subject_id)
+        if result.analysis_metadata.subject_id is not None:
+            subject_text += f" (override; source: {display(session.subject_id)})"
         details = [
             f"Source file: {result.source_file}",
             f"Selected filename: {session.metadata.get('subject_filename')}",
-            f"Subject: {display(session.subject_id)}",
+            f"Subject: {subject_text}",
             f"MATLAB import: {task_line}",
             f"Block: {display(mat.block_name)}",
             f"Recording date: {display(mat.recording_date)}",
@@ -420,10 +424,13 @@ class ReviewPanel(QWidget):
             )
             self.metric_note.setText(self._medpc_metric_note)
             self.summary.setText(f"{result.source_file.name} — {state}")
+            subject_text = display(result.effective_subject_id)
+            if result.analysis_metadata.subject_id is not None:
+                subject_text += f" (override; source: {display(session.subject_id)})"
             lines += [
                 "",
                 f"Program: {session.metadata['program']}",
-                f"Subject: {display(session.subject_id)}",
+                f"Subject: {subject_text}",
                 f"Experiment: {display(raw['headers'].get('Experiment'))}",
                 f"Group: {display(raw['headers'].get('Group'))}",
                 f"Box: {display(raw['headers'].get('Box'))}",
@@ -476,6 +483,7 @@ class ReviewPanel(QWidget):
         lines += [
             "",
             "Manual analysis metadata (separate from original headers):",
+            f"Subject ID override: {a.subject_id or 'Unassigned'}",
             f"Condition / treatment: {a.condition or 'Unassigned'}",
             f"Analysis inclusion: {a.inclusion_status}",
             f"Reason: {a.inclusion_reason or 'Not assigned'}",

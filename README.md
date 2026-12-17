@@ -30,9 +30,8 @@ not need to have trials.
 - A read-only Med-PC text reader and PRL normalizer for the confirmed `PRL_BO`,
   `PRL_OPTO`, and `PRL_OPTO_CORSTIM` programs, with choice decoding, source provenance, and saved-count
   consistency checks. Use the GUI, `--inspect-medpc FILE`, or the Python API.
-- A read-only reader for classic TDTbin2mat MATLAB recordings. Review raw event stores
-  in the GUI or inspect their inventory with `--inspect-mat FILE`. Behavioral metrics
-  are unavailable for these recordings until their task-specific meanings are established.
+- A read-only reader for classic TDTbin2mat MATLAB recordings, with raw event-store
+  review, `--inspect-mat FILE`, and opt-in PRL behavioral scoring (**Score MATLAB as PRL**).
 - Background imports with progress, per-file failure isolation, and cancellation
   after the current file. Completed results remain available for review.
 - Manual condition/treatment and Include/Exclude/Not reviewed
@@ -132,20 +131,18 @@ re-add to filter an existing selection. Folder traversal ignores files with othe
 extensions. Explicit mismatches, inaccessible paths, and skipped directory symlinks
 appear under **Messages**. Symlinked folders must be selected explicitly.
 
-Use **Session metadata…** to assign condition/treatment and study inclusion. Exclusions require a reason; the default is Not reviewed. Save
+Use **Session metadata…** to assign condition/treatment, an optional **Subject ID override** (useful when a header was mistyped or a MATLAB filename starts with a date prefix), and study inclusion. Raw source IDs remain preserved in `Metadata` (**Source ID**), detailed `source_subject_id` provenance, and the animal-analysis audit. Exclusions require a reason; the default is Not reviewed. Save
 applies these annotations immediately, including to already reviewed results, without
 changing calculations. Excluded recordings remain in exports with their flags.
 See [manual analysis metadata](docs/analysis-metadata.md).
 
 Click **Assign phases…** to label each file as Acquisition, Reversal, or a custom
-phase (for example, Reversal 2). In either editor, search by source path, then click
+phase (for example, Reversal 2). In either editor, open **Import CSV / paste…** to load a CSV/TSV key file or paste rows directly from Excel or Google Sheets (matching by full path, relative folder/filename, stem, or saved effective animal ID, and staging both Phase and metadata columns together when present). You can also search by source path, then click
 individual checkboxes or filenames to build a selection. Shift-click extends a range.
 The header checkbox selects all matching recordings across pages.
 Choose the phase or metadata value, then click **Apply to selected**. The button shows
-the number of selected files. **Apply to all files** is also available. Save, then click **Import recordings** to read
-the full batch with those assignments. Blank phases leave phase metrics unavailable.
-Each supported Med-PC PRL file has one fixed contingency under the confirmed no-omission protocol.
-Pending phase edits apply only on re-import; exports use the reviewed snapshot. Under **More views → Session diagnostics**, the overview shows one row per file
+the number of selected files. **Apply to all files** is also available. Saving phases updates already imported recordings immediately in memory without re-reading files from disk; unimported files apply their assigned phases on the next **Import recordings**. Blank phases leave phase metrics unavailable.
+Each supported Med-PC PRL file has one fixed contingency under the confirmed no-omission protocol. Under **More views → Session diagnostics**, the overview shows one row per file
 with subject, program, recorded date, duration, seven metrics, and quality status. Sort
 by clicking column headings; combine search, program, and quality filters to find
 sessions needing attention. Click a Med-PC row to review it below:
@@ -240,7 +237,9 @@ MATLAB PRL duration is the last choice timestamp minus the first St1 cue timesta
 
 The default CSV export contains `data.csv`, `trials.csv`, `metadata.csv`, and
 `manifest.json`. The Excel export contains `results.xlsx` (sheets **Data**, **Trials**,
-and **Metadata**) and `manifest.json`. Those columns stay the same whether the batch
+and **Metadata**) and `manifest.json`. With an active plan, check **Include animal analysis** on the **Export** tab to add
+one **Animal Comparison** sheet to the workbook or all four analysis tables to CSV.
+The core recording columns stay the same whether the batch
 is Med-PC, MATLAB, or both, and every Data row has a Source file. MATLAB event stores
 and raw arrays are not in this export.
 Open **Detailed exports** when you need the wide session, choice, and phase tables,
@@ -267,13 +266,14 @@ stays blank. A Metadata sheet carries the source and calculation details. See
 
 Assign a condition, phase, and **Include** to the intended recording for each
 animal × condition × phase. Open **Animal analysis…**, choose within- or between-subjects,
-and select the conditions and phases. **Apply and preview** shows the pooled
-evidence, individual animal values, side-by-side comparisons, and a source audit.
+and select the conditions and phases. **Apply and preview** renders an interactive **Visual comparison plot** (showing individual animal markers, paired trajectories across phases or treatments, and pooled ratio-of-sums bars with live hover/keyboard readouts) above the pooled
+evidence, individual animal values, side-by-side comparisons, and source audit tables.
 The metric tables group rows by metric by default. Click a column heading for a quick sort,
 or open **Sort rules** to set the first sort column and add tie-breakers, each ascending
 or descending. Each results table remembers its own rules. Choose **Save project** to
-keep the plan and these display preferences between launches. A detailed export with
-an enabled plan includes all four analysis tables in their reproducible export order. See [aggregation and pairing](docs/aggregation-pairing-spec.md).
+keep the plan and these display preferences between launches. The optional **Animal Comparison**
+sheet contains the **Condition comparison** data from the preview. Detailed
+exports always include all four analysis tables when a plan is active. See [aggregation and pairing](docs/aggregation-pairing-spec.md).
 
 ## Save and reopen an analysis
 
@@ -340,6 +340,6 @@ Animal aggregation and condition pairing are available through **Animal analysis
    [partial-session validation](docs/partial-session-validation.md).
 2. Review the seven implemented PRL summaries against additional independent examples.
 3. Validate animal-level comparisons on a representative experiment with reviewed treatment assignments.
-4. Add broader task configuration and, separately, MAT-derived trials per minute.
+4. Add broader task configuration and trial-timing/latency metrics where source timestamps support them.
 
 Trial Cruncher is released under the [MIT License](LICENSE). Created and maintained by Brandon Oliver.

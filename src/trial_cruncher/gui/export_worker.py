@@ -31,6 +31,7 @@ class ExportWorker(QRunnable):
         analysis_plan: AnalysisPlan | None = None,
         profile: ExportProfile = "detailed",
         folder_name: str | None = None,
+        include_analysis: bool = False,
     ) -> None:
         super().__init__()
         self.results = dict(results)
@@ -39,6 +40,7 @@ class ExportWorker(QRunnable):
         self.export_format = export_format
         self.profile = profile
         self.folder_name = folder_name
+        self.include_analysis = include_analysis
         self.analysis_plan = analysis_plan
         self.metadata = dict(metadata or {})
         self.signals = ExportSignals()
@@ -55,6 +57,7 @@ class ExportWorker(QRunnable):
                 folder_name=self.folder_name,
                 assignments=self.metadata,
                 analysis_plan=self.analysis_plan,
+                include_analysis=self.include_analysis,
             )
         except Exception as exc:
             if isinstance(exc, SourcesChangedError):

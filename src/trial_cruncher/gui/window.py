@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from trial_cruncher import phase_metrics
 from trial_cruncher.analysis_metadata import AnalysisMetadata
 from trial_cruncher.analysis_plan import AnalysisPlan
 from trial_cruncher.discovery import (
@@ -49,7 +50,7 @@ from trial_cruncher.gui.phase_overview import BatchPhaseOverview
 from trial_cruncher.gui.phases import PhaseDialog
 from trial_cruncher.gui.project_worker import ProjectWorker
 from trial_cruncher.gui.review import ReviewPanel
-from trial_cruncher.processing import ImportResult
+from trial_cruncher.processing import ImportResult, apply_phase_to_result
 from trial_cruncher.projects import PROJECT_SUFFIX, ProjectResult
 from trial_cruncher.source_tracking import SourceCheck
 
@@ -465,13 +466,38 @@ class MainWindow(QMainWindow):
 
     def apply_phase_assignments(self, assignments: dict[Path, str]) -> None:
         self.invalidate_animal_preview()
-        self.phase_assignments = assignments
+        selected = self._active_batch().current_path()
+        self.phase_assignments = {
+            path: label
+            for path, raw_label in assignments.items()
+            if (label := phase_metrics.phase_config(raw_label).phase) is not None
+        }
+        self.import_results = {
+            path: (
+                result
+                if path in self._source_issues
+                else apply_phase_to_result(result, self.phase_assignments.get(path))
+            )
+            for path, result in self.import_results.items()
+        }
+        self.overview.set_files(
+            tuple(self.selected_files),
+            self.import_results,
+            self.metadata_assignments,
+            self._source_issues,
+        )
+        self._active_batch().select_path(selected)
+        self.review_path(self._active_batch().current_path())
         self.review_changed.emit()
         self._mark_project_dirty()
-        self.statusBar().showMessage(
-            "Phase assignments saved. Import recordings to apply; "
-            "exports use the last imported snapshot."
-        )
+        if self.import_results:
+            self.statusBar().showMessage(
+                "Phase assignments applied immediately to imported recordings."
+            )
+        else:
+            self.statusBar().showMessage(
+                "Phase assignments saved. Import recordings to calculate phase metrics."
+            )
 
     @Slot()
     def assign_metadata(self) -> None:
@@ -617,11 +643,15 @@ class MainWindow(QMainWindow):
     def export_excel(self, *, folder_name: str | None = None) -> None:
         self._start_export("xlsx", "detailed", folder_name)
 
-    def export_data_csv(self, *, folder_name: str | None = None) -> None:
-        self._start_export("csv", "compact", folder_name)
+    def export_data_csv(
+        self, *, folder_name: str | None = None, include_analysis: bool = False
+    ) -> None:
+        self._start_export("csv", "compact", folder_name, include_analysis=include_analysis)
 
-    def export_data_excel(self, *, folder_name: str | None = None) -> None:
-        self._start_export("xlsx", "compact", folder_name)
+    def export_data_excel(
+        self, *, folder_name: str | None = None, include_analysis: bool = False
+    ) -> None:
+        self._start_export("xlsx", "compact", folder_name, include_analysis=include_analysis)
 
     def default_export_folder_name(self) -> str:
         name = self._project_path.name if self._project_path else ""
@@ -634,6 +664,8 @@ class MainWindow(QMainWindow):
         export_format: ExportFormat,
         profile: ExportProfile = "detailed",
         folder_name: str | None = None,
+        *,
+        include_analysis: bool = False,
     ) -> None:
         if self._closing or self._is_working():
             return
@@ -662,6 +694,7 @@ class MainWindow(QMainWindow):
             self.analysis_plan,
             profile=profile,
             folder_name=folder_name,
+            include_analysis=include_analysis,
         )
         self._export_worker.signals.finished.connect(self._export_finished)
         self._export_worker.signals.failed.connect(self._export_failed)

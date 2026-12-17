@@ -66,15 +66,33 @@ def test_phase_assignment_dialog_import_snapshot_and_full_export(
         assert "Postcriterion choices: 0" in window.review.phase_diagnostics.toPlainText()
         assert window.review.phase_table.item(3, 1).text() == "Unavailable"
 
-        # Pending edits do not relabel already calculated results or their export.
+        # Phase edits recalculate phase summaries in-place without re-reading files.
+        from trial_cruncher.medpc import MedPCReader
+
+        original_read = MedPCReader.read
+        monkeypatch.setattr(
+            MedPCReader,
+            "read",
+            lambda *_: pytest.fail("In-place phase edit re-read source file from disk"),
+        )
+        before_summaries = {p: r.summary for p, r in window.import_results.items()}
+
         def reassign(d):
-            d.bulk_phase.setCurrentText("Changed next import")
+            d.bulk_phase.setCurrentText("Changed immediately")
             d.apply_all.click()
             d.accept()
 
         with answer_dialog(monkeypatch, PhaseDialog, reassign):
             window.phase_button.click()
-        assert window.import_results[first].phase_summary.config.phase == "Acquisition"
+        monkeypatch.setattr(MedPCReader, "read", original_read)
+        assert all(
+            r.phase_summary.config.phase == "Changed immediately"
+            for r in window.import_results.values()
+        )
+        assert all(
+            window.import_results[p].summary is before_summaries[p] for p in before_summaries
+        )
+        assert "Changed immediately" in window.review.phase_label.text()
         window.overview.search.setText(str(first))
         assert window.overview.proxy.rowCount() == 1
         monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(root))
@@ -92,17 +110,11 @@ def test_phase_assignment_dialog_import_snapshot_and_full_export(
             rows = [dict(zip(header, r, strict=True)) for r in body]
             book.close()
         assert {r["Source file"]: r["Phase"] for r in rows} == {
-            str(first): "Acquisition",
-            str(second): "Reversal 2",
+            str(first): "Changed immediately",
+            str(second): "Changed immediately",
         }
         manifest = json.loads((out / "manifest.json").read_text())
         assert len(manifest["configuration"]["phase_configurations"]) == 2
-        window.import_button.click()
-        wait_until(app, lambda: window._import_worker is None)
-        assert all(
-            r.phase_summary.config.phase == "Changed next import"
-            for r in window.import_results.values()
-        )
         window.clear_selection()
         assert window.phase_assignments == {}
         assert window.review.phase_table.rowCount() == 0

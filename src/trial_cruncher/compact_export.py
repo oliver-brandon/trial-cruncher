@@ -27,6 +27,7 @@ METADATA_COLUMNS = (
     "Data row",
     "Status",
     SUBJECT,
+    "Source ID",
     PHASE,
     TREATMENT,
     INCLUSION,
@@ -77,12 +78,14 @@ def compact_metadata(
         raw = result.raw if result else None
         session = result.session if result else None
         phase = result.imported_phase if result else None
+        source_subject = result.source_subject_id if result else None
         rows.append(
             (
                 item["source_file"],
                 data_row,
                 item["status"],
-                session.subject_id if session else raw["headers"].get("Subject") if raw else None,
+                annotation.subject_id if annotation.subject_id is not None else source_subject,
+                source_subject,
                 phase,
                 annotation.condition,
                 annotation.inclusion_status,

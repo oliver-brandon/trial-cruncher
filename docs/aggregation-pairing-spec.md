@@ -12,7 +12,7 @@ The inputs are the reviewed [session metrics](prl-session-metrics.md), [phase me
 
 | Decision | Rule |
 |---|---|
-| ID1 · Identity | Use the globally unique raw Subject ID as text. Preserve leading zeros and case. Count each identified biological animal once within the analysis. |
+| ID1 · Identity | Use the globally unique effective Subject ID (`ID`) as text (manual Subject ID override when assigned in Session metadata, otherwise raw source Subject ID; `source_subject_id` remains in the analysis audit). Preserve leading zeros and case. Count each identified biological animal once within the analysis. |
 | ID2 · Project scope | Each analysis operates on its project recordings. Several condition or phase observations for the same ID are legitimate. |
 | S1 · Repeated observations | Keep an animal's acquisition and reversal observations linked. Different IDs can belong to different treatment groups, or one ID can contribute to several treatment conditions. The investigator selects which recording(s) from complication-driven retests belong in each analysis. |
 | S2 · Phase order | Acquisition precedes reversal. Support either phase alone. Phase and treatment labels come from explicit assignments. An acquisition recording is optional for a reversal-only analysis. |
@@ -82,8 +82,8 @@ Animal summaries, pooling and pairing use definition version 2. One saved projec
 
 1. Import files with their phase assignments. Use **Session metadata…** to set treatment and Include for the intended recording in each animal × condition × phase cell. Use Exclude and its reason to resolve a retest. Use **Save project as…** when another analysis needs a different recording selection.
 2. Open **Animal analysis…**. Choose the design, then check the exact condition and phase labels. **Apply and preview** calculates from the full reviewed batch in a background worker. The standard acquisition and reversal labels appear in that order. Custom labels retain their exact text.
-3. Inspect **Pooled metrics** for the ratio of sums, **Condition comparison** for individual observations, **Animal metrics** for source values and evidence, and **Analysis audit** for the disposition of every file. Resolve ambiguous cells through metadata and reopen the analysis to refresh the preview.
-4. Close the preview, then choose the detailed export option and use **Detailed CSV…** or **Detailed Excel…**. Detailed exports rebuild the four tables from the current reviewed snapshot and verify source freshness. **Disable analysis** removes the analysis plan from future exports. **Save project** persists the current plan and per-file selection.
+3. Explore the **Visual comparison plot** (individual animal markers, paired trajectories across phases or conditions, and pooled ratio-of-sums markers with keyboard/pointer readouts), then inspect **Pooled metrics** for the ratio of sums, **Condition comparison** for individual observations, **Animal metrics** for source values and evidence, and **Analysis audit** for the disposition of every file. Resolve ambiguous cells through metadata and reopen the analysis to refresh the preview.
+4. Close the preview. With **Include animal analysis** checked on the **Export** tab, **Save Excel workbook…** adds one **Animal Comparison** sheet containing the **Condition comparison** data. **Save CSV tables…** adds all four analysis tables. Alternatively, open **Detailed exports** and use **Detailed CSV…** or **Detailed Excel…**, which always include the four tables when a plan is active. Exports rebuild the four tables from the current reviewed snapshot and verify source freshness. **Disable analysis** removes the analysis plan from future exports. **Save project** persists the current plan and per-file selection.
 
 The preview reports how many recordings were selected from the batch. In **Condition
 comparison**, **Assigned conditions** lists the treatments represented by source
@@ -97,7 +97,7 @@ If two recordings are Included for the same animal, condition and phase, use Ses
 metadata to keep the intended recording Included and mark the other Excluded with a
 reason. Reopen **Animal analysis** and apply the plan again.
 
-The optional analysis tables use schema 2 alongside the existing full-batch tables. The manifest's aggregation entry records the scope, design, identity and pooling policies, definition version and plan hash. Join source references in derived rows to the audit and manifest for recording hashes, annotation hashes and phase configurations. Projects use format 4 with optional analysis configuration and table sort rules. Opening a saved project requires re-import to rebuild the observations.
+The optional analysis tables use schema 2 alongside the existing full-batch tables. The manifest's aggregation entry records the scope, design, identity and pooling policies, definition version and plan hash. Join source references in derived rows to the audit and manifest for recording hashes, annotation hashes and phase configurations. Projects save the analysis configuration and table sort rules. Opening a saved project requires re-import to rebuild the observations.
 
 Individual results use long format with one row per selected animal cell and existing metric ID. The seven pooled rows per condition and phase cover accuracy, adjusted regressive proportion, four strategy probabilities, and the Med-PC session rate. Rate evidence columns give choices and seconds with scale 60. Raw count metrics and criterion positions are available on individual rows. A pool with no positive denominator has a blank value and an explanatory reason. Known zero-opportunity evidence retains zero sums. An entirely unobserved pool has blank sums.
 

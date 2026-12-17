@@ -91,7 +91,7 @@
       legend.append(element("span", "before-key", "Perseverative errors"));
       if (criterion != null) legend.append(element("span", "after-key", "Regressive errors"));
     } else {
-      legend.append(element("span", "muted", "Assign a phase and re-import for error classes and strategies."));
+      legend.append(element("span", "muted", "Assign a phase for error classes and strategies."));
     }
     const chart = element("div", "trial-chart");
     const axis = element("div", "trial-axis");

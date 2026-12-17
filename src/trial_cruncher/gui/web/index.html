@@ -58,8 +58,11 @@
     </section>
     <section class="action-bar" data-workflow-panel="export" hidden>
       <label>Folder name <input id="export-folder-name" type="text" aria-label="Export folder name"></label>
-      <button class="primary" data-action="export-excel" title="Data, Trials, and Metadata. The same columns for every file type.">Save Excel workbook…</button>
-      <button data-action="export-csv" title="data.csv, trials.csv, and metadata.csv. The same columns for every file type.">Save CSV tables…</button>
+      <button class="primary" data-action="export-excel" title="Data, Trials, Metadata and optionally Animal Comparison.">Save Excel workbook…</button>
+      <button data-action="export-csv" title="data.csv, trials.csv, metadata.csv and optionally all four analysis tables.">Save CSV tables…</button>
+      <label id="compact-analysis-option" title="Configure Animal analysis in Review to enable.">
+        <input id="include-animal-analysis" type="checkbox" disabled> Include animal analysis
+      </label>
       <details id="advanced-export">
         <summary>Detailed exports</summary>
         <div class="export-choices">

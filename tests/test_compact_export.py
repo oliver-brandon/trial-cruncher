@@ -148,3 +148,101 @@ def test_compact_columns_stay_stable_for_medpc_and_mixed_batches(tmp_path, phase
         session_headers = next(csv.reader(stream))
     assert "Trials/min" in session_headers
     assert "prl.medpc_trials_per_minute" not in session_headers
+
+
+def test_compact_export_includes_animal_analysis_only_when_opted_in(tmp_path, phase_input):
+    from trial_cruncher.analysis_plan import AnalysisPlan
+
+    a = phase_input((1, 1, 1, 7), name="a.txt")
+    b = phase_input((1, 7, 7, 7), name="b.txt")
+    assignments = {
+        a: AnalysisMetadata("Vehicle", included=True),
+        b: AnalysisMetadata("Drug", included=True),
+    }
+    results = {
+        a: import_medpc_file(a, "Reversal", assignments[a]),
+        b: import_medpc_file(b, "Reversal", assignments[b]),
+    }
+    plan = AnalysisPlan("within-subjects", ("Vehicle", "Drug"), ("Reversal",))
+
+    # Default compact export remains strictly Data/Trials/Metadata even when a plan is present.
+    default_csv = export_import_results(
+        results,
+        [a, b],
+        tmp_path,
+        "csv",
+        assignments=assignments,
+        analysis_plan=plan,
+        profile="compact",
+    )
+    assert {p.name for p in default_csv.iterdir()} == COMPACT_FILES
+    default_manifest = json.loads((default_csv / "manifest.json").read_text())
+    assert default_manifest["aggregation"]["tables"] == []
+
+    default_xlsx = export_import_results(
+        results,
+        [a, b],
+        tmp_path,
+        "xlsx",
+        assignments=assignments,
+        analysis_plan=plan,
+        profile="compact",
+    )
+    book = load_workbook(default_xlsx / "results.xlsx", read_only=True, data_only=True)
+    assert book.sheetnames == COMPACT_SHEETS
+    book.close()
+    assert json.loads((default_xlsx / "manifest.json").read_text())["aggregation"]["tables"] == []
+
+    # Compact CSV keeps all four analysis tables.
+    opted_csv = export_import_results(
+        results,
+        [a, b],
+        tmp_path,
+        "csv",
+        assignments=assignments,
+        analysis_plan=plan,
+        profile="compact",
+        include_analysis=True,
+    )
+    analysis_files = {
+        "pooled_metrics.csv",
+        "condition_comparison.csv",
+        "animal_metrics.csv",
+        "analysis_audit.csv",
+    }
+    assert {p.name for p in opted_csv.iterdir()} == COMPACT_FILES | analysis_files
+    opted_csv_manifest = json.loads((opted_csv / "manifest.json").read_text())
+    assert set(opted_csv_manifest["aggregation"]["tables"]) == analysis_files
+
+    opted_xlsx = export_import_results(
+        results,
+        [a, b],
+        tmp_path,
+        "xlsx",
+        assignments=assignments,
+        analysis_plan=plan,
+        profile="compact",
+        include_analysis=True,
+    )
+    book = load_workbook(opted_xlsx / "results.xlsx", read_only=True, data_only=True)
+    expected_sheets = [*COMPACT_SHEETS, "Animal Comparison"]
+    assert book.sheetnames == expected_sheets
+    header, *rows = book["Animal Comparison"].values
+    with (opted_csv / "condition_comparison.csv").open(newline="") as stream:
+        assert list(header) == next(csv.reader(stream))
+    accuracy = next(
+        row for row in rows if row[header.index("metric")] == "prl.phase.proportion_correct"
+    )
+    assert accuracy[header.index("ID")] == "0007"
+    assert accuracy[header.index('["Vehicle", "Reversal"]')] == 0.75
+    assert accuracy[header.index('["Drug", "Reversal"]')] == 0.25
+    book.close()
+    opted_xlsx_manifest = json.loads((opted_xlsx / "manifest.json").read_text())
+    assert opted_xlsx_manifest["sheets"] == expected_sheets
+    assert opted_xlsx_manifest["aggregation"]["tables"] == ["Animal Comparison"]
+    assert set(opted_xlsx_manifest["tables"]) == set(expected_sheets)
+    assert opted_xlsx_manifest["tables"]["Animal Comparison"] == {
+        "columns": list(header),
+        "rows": len(rows),
+    }
+    assert opted_xlsx_manifest["configuration"]["row_levels"] == ["recording", "choice", "animal"]

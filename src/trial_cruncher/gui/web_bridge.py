@@ -111,6 +111,7 @@ class WebBridge(QObject):
                 "busy": w._is_working(),
                 "has_files": bool(w.selected_files),
                 "has_results": bool(w.import_results),
+                "has_analysis_plan": w.analysis_plan is not None,
                 "can_cancel": w._import_worker is not None,
                 "enabled": {name: widget.isEnabled() for name, widget in self._buttons().items()},
                 "status": w.statusBar().currentMessage(),
@@ -273,6 +274,17 @@ class WebBridge(QObject):
             self.window._mark_project_dirty()
         return json.dumps({"ok": True})
 
+    @Slot(str, str, result=str)
+    def animalChart(self, metric: str, pair_axis: str) -> str:
+        try:
+            return json.dumps(
+                web_animal.chart(self.window, metric, pair_axis),
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+        except (ValueError, TypeError, KeyError) as exc:
+            return json.dumps({"error": str(exc)})
+
     @Slot(str, int, int, result=str)
     def animalPage(self, table: str, offset: int, limit: int) -> str:
         try:
@@ -289,6 +301,15 @@ class WebBridge(QObject):
                 web_assignments.assignment_page(self.window, offset, limit), ensure_ascii=False
             )
         except ValueError as exc:
+            return json.dumps({"error": str(exc)})
+
+    @Slot(str, result=str)
+    def parseBulkAssignments(self, text: str) -> str:
+        try:
+            return json.dumps(
+                web_assignments.bulk_import_assignments(self.window, text), ensure_ascii=False
+            )
+        except (ValueError, TypeError, KeyError) as exc:
             return json.dumps({"error": str(exc)})
 
     @Slot(str, result=str)
@@ -326,8 +347,14 @@ class WebBridge(QObject):
                 raise ValueError("Invalid action arguments.")
             if name in actions:
                 is_export = name.startswith("export_")
+                allowed_export_keys = (
+                    {"folder_name", "include_analysis"}
+                    if name in ("export_csv", "export_excel")
+                    else {"folder_name"}
+                )
                 if (
-                    (data and (not is_export or set(data) != {"folder_name"}))
+                    (data and (not is_export or not set(data).issubset(allowed_export_keys)))
+                    or ("include_analysis" in data and type(data["include_analysis"]) is not bool)
                     or self._native_action_open
                     or not self._buttons()[name].isEnabled()
                 ):

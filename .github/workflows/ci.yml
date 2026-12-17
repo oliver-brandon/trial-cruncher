@@ -53,7 +53,7 @@ jobs:
               tests/test_phase_metrics.py tests/test_partial_sessions.py
               tests/test_aggregation.py tests/test_projects.py tests/test_exporters.py
               tests/test_excel.py tests/test_compact_export.py
-              tests/test_compact_excel.py
+              tests/test_compact_excel.py tests/test_bulk_assignments.py
               tests/test_mat_arrays.py tests/test_mat_exports.py tests/test_mat_gui.py
               tests/test_mat_projects.py tests/test_mat_review.py
           - os: windows-latest
@@ -66,7 +66,8 @@ jobs:
               tests/test_phase_overview.py tests/test_web_shell.py
               tests/test_web_workflow.py tests/test_simple_workflow.py
               tests/test_web_jobs.py tests/test_web_column_resize.py
-              tests/test_web_assignments.py tests/test_web_data.py
+              tests/test_web_assignments.py tests/test_bulk_assignments.py
+              tests/test_web_animal.py tests/test_web_data.py
               tests/test_metadata_gui.py tests/test_animal_analysis_gui.py
               tests/test_assignment_selection.py tests/test_analysis_project_parity.py
               tests/test_updates.py tests/test_matlab.py

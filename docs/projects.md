@@ -1,7 +1,7 @@
 # Saved projects and source verification
 
 Trial Cruncher projects save the analysis setup so it can be restored in a later
-window. Project format version **4** uses a UTF-8 JSON file ending in `.tcproj.json`.
+window. Project format version **6** uses a UTF-8 JSON file ending in `.tcproj.json` (and loads formats 1 through 5 cleanly).
 Project files contain source paths, phase labels, settings, and hashes; keep them
 private alongside the research workspace. They are ignored by Git by default.
 
@@ -26,11 +26,7 @@ shows a migration message and keeps the original file until you save. Re-import
 to review the raw events or explicitly enable PRL scoring for a PRL batch.
 
 The project label shows the current file, unsaved setup changes, and source issues.
-Phase edits are pending configuration for the next import. Saving a project preserves
-those pending phase assignments, while an export still uses the reviewed import's phase.
-Manual analysis metadata edits apply immediately to review/export and are saved with
-the project; they do not require metric recalculation.
-Re-import applies edits to the analysis. The source freshness guard applies regardless
+Both phase edits and manual analysis metadata edits apply immediately in memory to already imported recordings (recomputing phase metrics in-place when phases change, without re-reading source files) and are saved with the project. Unimported or changed sources apply their saved phases when imported. The source freshness guard applies regardless
 of whether a project has been saved or loaded.
 
 Load, save, and hash checks run outside the GUI thread. File/phase/project edits,
@@ -44,7 +40,7 @@ View filters are cleared on load and are not stored in the project.
 | Field | Meaning |
 |---|---|
 | `format` | Exact marker `trial-cruncher-project` |
-| `schema_version` | Project schema `5`, independent of export schemas |
+| `schema_version` | Project schema `6`, independent of export schemas |
 | `application_version` | Application version that wrote the project |
 | `saved_at_utc` | Save timestamp with time zone |
 | `analysis_configuration` | Reader/normalizer versions, storage policy, session and phase definition sets/versions/policies, and the confirmed phase protocol profile |
@@ -56,7 +52,7 @@ View filters are cleared on load and are not stored in the project.
 | `analysis_plan` | Optional animal comparison design, conditions, and phases |
 | `analysis_sorts` | Per-table lists of sort columns and directions, in priority order |
 | `mat_task` | `prl` when **Score MATLAB as PRL** is enabled, otherwise null (events only) |
-| `sources[].analysis_metadata` | Versioned manual treatment, inclusion flag, and reason |
+| `sources[].analysis_metadata` | Versioned manual treatment, optional Subject ID override, inclusion flag, and reason |
 
 The phase protocol profile preserves its configuration version, owner-confirmation
 date, fixed-contingency/no-omission interpretation, and evidence text. These analysis
@@ -174,14 +170,14 @@ profile changes are still rejected. See [Med-PC rate](medpc-trials-per-minute.md
 
 ## Manual metadata and saved sorting
 
-Each source stores validated analysis metadata. Project format 4 saves each animal-analysis table’s ordered sort rules, even without an active analysis plan. Exclude requires
+Each source stores validated analysis metadata. Project format 6 saves each animal-analysis table’s ordered sort rules, even without an active analysis plan. Exclude requires
 a reason; missing inclusion remains Not reviewed. Loading a format-1 project retains
 its paths, phases, and hashes and adds unassigned metadata, with an explicit unsaved
-upgrade notice. Loading does not write the file; Save persists format 4. Imported
+upgrade notice. Loading does not write the file; Save persists format 6. Imported
 results are still rebuilt on load. Inclusion never bypasses source freshness or
 strict withholding. See [manual metadata](analysis-metadata.md).
 
-An optional [animal analysis plan](aggregation-pairing-spec.md) adds analysis-audit, individual-animal, condition-comparison, and pooled-metric tables to CSV and Excel exports. Save the plan, Included recording selections, and phase assignments together in project format 4.
+An optional [animal analysis plan](aggregation-pairing-spec.md) adds analysis-audit, individual-animal, condition-comparison, and pooled-metric tables to detailed CSV and Excel exports. Save the plan, Included recording selections, and phase assignments together in the project.
 
 Earlier projects retain paths, phases, treatment, inclusion and source hashes. Cohort
 and session order are removed when loaded. A legacy analysis plan is disabled if

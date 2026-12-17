@@ -72,8 +72,9 @@ def build_compact_workbook(
     paths: Sequence[Path],
     manifest: dict,
     assignments: Mapping[Path, AnalysisMetadata] | None = None,
+    derived: Mapping[str, pd.DataFrame] | None = None,
 ) -> Workbook:
-    """Build one Data sheet, one Trials sheet, and Metadata."""
+    """Build Data, Trials, Metadata and the optional Animal Comparison sheet."""
     data = compact_data(results, paths)
     trials = compact_trials(results, paths)
     workbook = Workbook()
@@ -101,6 +102,15 @@ def build_compact_workbook(
         cell = sheet.cell(row, 2, meaning)
         cell.alignment = Alignment(wrap_text=True, vertical="center")
         sheet.row_dimensions[row].height = 29
+    tables = {"Data": data, "Trials": trials, "Metadata": metadata}
+    analysis_sheets = []
+    if derived:
+        comparison = workbook.create_sheet("Animal Comparison")
+        tables[comparison.title] = derived["condition_comparison.csv"]
+        _write_frame(comparison, tables[comparison.title], overflow)
+        analysis_sheets.append(comparison.title)
+    if "aggregation" in manifest:
+        manifest["aggregation"]["tables"] = analysis_sheets
     manifest["format"] = "xlsx"
     manifest["workbook"] = "results.xlsx"
     manifest["sheets"] = workbook.sheetnames
@@ -108,9 +118,8 @@ def build_compact_workbook(
         "Choice: 1 correct, 0 incorrect; Outcome: 1 rewarded, 0 unrewarded; blank unavailable."
     )
     manifest["tables"] = {
-        "Data": {"rows": len(data), "columns": list(data.columns)},
-        "Trials": {"rows": len(trials), "columns": list(trials.columns)},
-        "Metadata": {"rows": len(metadata), "columns": list(metadata.columns)},
+        title: {"rows": len(frame), "columns": list(frame.columns)}
+        for title, frame in tables.items()
     }
     manifest["serialization"] = {
         "missing": "blank cell; see Metadata for metric reasons",

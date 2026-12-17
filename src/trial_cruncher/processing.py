@@ -41,6 +41,43 @@ class ImportResult:
             return self.phase_summary.config.phase
         return self.session.metadata.get("phase") if self.session else None
 
+    @property
+    def source_subject_id(self) -> str | None:
+        if self.session is not None and self.session.subject_id is not None:
+            return self.session.subject_id
+        if self.raw is not None:
+            return self.raw["headers"].get("Subject") or None
+        return None
+
+    @property
+    def effective_subject_id(self) -> str | None:
+        if self.analysis_metadata.subject_id is not None:
+            return self.analysis_metadata.subject_id
+        return self.source_subject_id
+
+
+def apply_phase_to_result(result: ImportResult, phase: str | None) -> ImportResult:
+    """Recompute phase metrics in-place from an already imported session without disk I/O."""
+    normalized = phase_metrics.phase_config(phase).phase
+    if result.error is not None or result.session is None:
+        return result
+    if result.imported_phase == normalized and (
+        result.mat_recording is None or result.session.metadata.get("phase") == normalized
+    ):
+        return result
+    session = result.session
+    if result.mat_recording is not None:
+        session = replace(session, metadata={**session.metadata, "phase": normalized})
+        if session.metadata.get("mat_task") != "prl":
+            return replace(result, session=session, phase_summary=None)
+        phase_summary = replace(
+            phase_metrics.calculate_phase_metrics(session, normalized),
+            config=mat_phase_config(normalized),
+        )
+        return replace(result, session=session, phase_summary=phase_summary)
+    phase_summary = phase_metrics.calculate_phase_metrics(session, normalized)
+    return replace(result, phase_summary=phase_summary)
+
 
 def import_recording(
     path: Path,

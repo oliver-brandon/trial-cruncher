@@ -114,13 +114,14 @@ def _candidates(plan, results, paths, assignments):
             validate_reviewed_result(r)
         a = r.analysis_metadata if r else (assignments or {}).get(path, AnalysisMetadata())
         raw = r.raw if r else None
-        subject = (
+        source_subject = (
             raw["headers"].get("Subject")
             if raw
             else r.session.subject_id
             if r and r.session
             else None
         )
+        subject = a.subject_id if a.subject_id is not None else source_subject
         digest = r.source_sha256 if r else None
         phase = r.imported_phase if r else None
         reason = None
@@ -141,6 +142,7 @@ def _candidates(plan, results, paths, assignments):
             "source_file": str(exported_mat_source(path, r)),
             "source_sha256": digest,
             "subject_id": subject,
+            "source_subject_id": source_subject,
             "condition": a.condition,
             "phase": phase,
             "inclusion": a.inclusion_status,

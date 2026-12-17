@@ -143,6 +143,7 @@ def export_import_results(
     analysis_plan: AnalysisPlan | None = None,
     profile: ExportProfile = "detailed",
     folder_name: str | None = None,
+    include_analysis: bool = False,
 ) -> Path:
     """Export the reviewed snapshot into a fresh folder; record excluded inputs.
 
@@ -153,6 +154,8 @@ def export_import_results(
         raise ValueError("Export format must be csv or xlsx.")
     if profile not in ("compact", "detailed"):
         raise ValueError("Export profile must be compact or detailed.")
+    if type(include_analysis) is not bool:
+        raise ValueError("include_analysis must be true or false.")
     folder_name = validate_export_folder_name(
         default_export_folder_name() if folder_name is None else folder_name
     )
@@ -175,6 +178,7 @@ def export_import_results(
     annotations = {}
     inputs = []
     selected_by_source: dict[Path, Path] = {}
+    build_derived = analysis_plan is not None and (profile == "detailed" or include_analysis)
     for path in paths:
         result = results.get(path)
         source = exported_mat_source(path, result)
@@ -195,7 +199,7 @@ def export_import_results(
             )
         session = result.session if result and not result.error else None
         if session is not None:
-            if analysis_plan is None or profile == "compact":
+            if not build_derived:
                 validate_reviewed_result(result)
             sessions.append(session)
             annotations[session.source_file] = annotation
@@ -234,7 +238,7 @@ def export_import_results(
     if not sessions:
         raise ValueError("Import at least one supported session before exporting.")
     expected_hashes = reviewed_source_hashes(results, paths)
-    if analysis_plan is None or profile == "compact":
+    if not build_derived:
         require_current_sources(expected_hashes)
         derived = {}
     else:
@@ -387,11 +391,18 @@ def export_import_results(
 
         if export_format == "csv":
             tables = compact_tables(results, paths, assignments, manifest)
+            if derived:
+                tables.update(derived)
         manifest["profile"] = "compact"
         manifest["compact_profile_version"] = "3"
         manifest["configuration"]["task_configuration"] = "User-assigned phase per source"
         manifest["format"] = export_format
-        manifest["configuration"]["row_levels"] = ["recording", "choice"]
+        levels = ["recording", "choice"]
+        if derived:
+            levels.append("animal")
+            if export_format == "csv":
+                levels.append("condition")
+        manifest["configuration"]["row_levels"] = levels
         manifest["configuration"]["medpc_trials_per_minute"].pop("phase_table")
         manifest["configuration"]["compact_choice_encoding"] = {
             **manifest["configuration"]["choice_encoding"],
@@ -401,14 +412,12 @@ def export_import_results(
             name: {"rows": len(table), "columns": list(table.columns)}
             for name, table in tables.items()
         }
-        # The plan remains recorded for provenance. Compact export contains
-        # individual recordings; the detailed profile contains analysis tables.
-        if analysis_plan:
-            manifest["aggregation"]["tables"] = []
     if export_format == "xlsx" and profile == "compact":
         from trial_cruncher.compact_excel import build_compact_workbook
 
-        workbook = build_compact_workbook(results, paths, manifest, assignments)
+        workbook = build_compact_workbook(
+            results, paths, manifest, assignments, derived=derived or None
+        )
     elif export_format == "xlsx":
         from trial_cruncher.excel import build_workbook
 

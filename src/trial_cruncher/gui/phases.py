@@ -39,7 +39,7 @@ class PhaseDialog(QDialog):
         layout = QVBoxLayout(self)
         note = QLabel(
             "Assign one phase per file. Type a custom label if needed. Blank phases leave "
-            "phase metrics unavailable. Save, then Import Med-PC to apply these assignments."
+            "phase metrics unavailable. Save updates imported recordings immediately."
         )
         note.setText(f"{note.text()} {SELECTION_HINT}")
         note.setWordWrap(True)

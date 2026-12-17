@@ -20,8 +20,8 @@ TRIALS_TO_CRITERION = "Trials to criterion"
 
 COLUMN_GUIDE = {
     "ID": (
-        "Subject ID. Med-PC uses the Subject header. "
-        "MATLAB PRL uses the filename text before the first underscore."
+        "Subject ID. Manual Subject ID override when assigned; otherwise Med-PC Subject header "
+        "or MATLAB filename text before the first underscore."
     ),
     "Phase": "Phase assigned when imported.",
     "Treatment": "Manually assigned condition or treatment.",
@@ -99,7 +99,7 @@ def data_values(result: ImportResult) -> tuple[Cell, ...]:
     metrics = _metrics(result)
     phase = result.phase_summary
     values: dict[str, Cell] = {
-        "ID": result.session.subject_id if result.session else None,
+        "ID": result.effective_subject_id,
         "Phase": result.imported_phase,
         "Treatment": result.analysis_metadata.condition,
         "Trials to criterion": phase.diagnostics.criterion_choice_ordinal if phase else None,

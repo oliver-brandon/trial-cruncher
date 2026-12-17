@@ -3,16 +3,19 @@
 ## Concise workbook
 
 The default Excel export creates `results.xlsx` and `manifest.json`. The workbook
-has three sheets, in this order, for every batch: **Data**, **Trials**, and
-**Metadata**. **Data** contains one row per successful recording and always includes
-Source file. **Trials** contains one row per recorded choice, with the subject
+starts with **Data**, **Trials**, and **Metadata**. **Data** contains one row per
+successful recording and always includes Source file. **Trials** contains one row per recorded choice, with the subject
 in ID. Choice is 1 for correct and 0 for incorrect. Outcome is 1 for rewarded and 0
 for unrewarded. Missing values stay blank. MATLAB PRL sessions contribute trial rows.
 Events-only MATLAB files contribute Data and Metadata rows and no trial rows.
 
-**Metadata** records source hashes, inclusion, warnings, failures, metric
+**Metadata** records effective `ID`, raw `Source ID`, source hashes, inclusion, warnings, failures, metric
 unavailability reasons, Format, the MATLAB PRL Pe1 window, and a column guide. Its Data row refers to the
-original exported layout. The companion manifest records configurations and versions.
+original exported layout. With an active plan, **Include animal analysis** on the Export tab adds one sheet,
+**Animal Comparison**, after **Metadata**. It contains the **Condition comparison**
+data from the preview. Leave the box unchecked for the three-sheet workbook.
+Use **Detailed Excel…** for all four analysis tables. The companion manifest lists
+the exported sheets, configurations and versions.
 Filters and inclusion flags do not limit the export. MATLAB PRL metrics use the same
 columns as Med-PC. Other MATLAB rows stay blank, with the reason in Metadata. See
 [MATLAB recording support](matlab.md).
@@ -193,4 +196,4 @@ existing provenance overflow mechanism. Every successful recording is retained
 regardless of inclusion; no metrics are rewritten or suppressed by the manual flag.
 See [manual metadata](analysis-metadata.md).
 
-An optional [animal analysis plan](aggregation-pairing-spec.md) adds analysis-audit, individual-animal, condition-comparison, and pooled-metric tables to CSV and Excel exports. Save the plan, Included recording selections, and phase assignments together in project format 4.
+An optional [animal analysis plan](aggregation-pairing-spec.md) adds analysis-audit, individual-animal, condition-comparison, and pooled-metric tables to detailed CSV and Excel exports. Save the plan, Included recording selections, and phase assignments together in the project.

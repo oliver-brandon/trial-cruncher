@@ -38,12 +38,14 @@ class MetadataEditors:
     condition: QLineEdit
     inclusion: QComboBox
     reason: QPlainTextEdit
+    subject_id: QLineEdit
 
     def value(self) -> AnalysisMetadata:
         return AnalysisMetadata(
             self.condition.text().strip() or None,
             self.inclusion.currentData(),
             self.reason.toPlainText().strip() or None,
+            self.subject_id.text().strip() or None,
         )
 
 
@@ -69,10 +71,12 @@ class MetadataDialog(QDialog):
         note.setText(f"{note.text()} {SELECTION_HINT}")
         note.setWordWrap(True)
         layout.addWidget(note)
-        self.table = AssignmentTable(len(paths), 4)
+        self.table = AssignmentTable(len(paths), 5)
         bulk = QHBoxLayout()
         self.bulk_field = QComboBox()
-        self.bulk_field.addItems(["Condition / treatment", "Inclusion and reason"])
+        self.bulk_field.addItems(
+            ["Condition / treatment", "Inclusion and reason", "Subject ID override"]
+        )
         self.bulk_text = QLineEdit()
         self.bulk_text.setPlaceholderText("Value (blank clears this field)")
         self.bulk_inclusion = inclusion_picker()
@@ -95,10 +99,11 @@ class MetadataDialog(QDialog):
                 "Condition / treatment",
                 "Analysis inclusion",
                 "Reason",
+                "Subject ID override",
             ]
         )
         self.table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
-        for col, width in enumerate((400, 200, 160, 250)):
+        for col, width in enumerate((380, 180, 150, 220, 170)):
             self.table.setColumnWidth(col, width)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.editors: list[MetadataEditors] = []
@@ -113,8 +118,10 @@ class MetadataDialog(QDialog):
             inclusion = inclusion_picker(value.included)
             reason = QPlainTextEdit(value.inclusion_reason or "")
             reason.setPlaceholderText("Required when excluded")
-            self.editors.append(MetadataEditors(condition, inclusion, reason))
-            for col, widget in enumerate((condition, inclusion, reason), 1):
+            subject_id = QLineEdit(value.subject_id or "")
+            subject_id.setPlaceholderText("Use source ID")
+            self.editors.append(MetadataEditors(condition, inclusion, reason, subject_id))
+            for col, widget in enumerate((condition, inclusion, reason, subject_id), 1):
                 self.table.setCellWidget(row, col, widget)
             self.table.setRowHeight(row, 54)
         layout.addWidget(self.table)
@@ -146,9 +153,11 @@ class MetadataDialog(QDialog):
             editors = self.editors[row]
             if self.bulk_field.currentIndex() == 0:
                 editors.condition.setText(self.bulk_text.text())
-            else:
+            elif self.bulk_field.currentIndex() == 1:
                 editors.inclusion.setCurrentIndex(self.bulk_inclusion.currentIndex())
                 editors.reason.setPlainText(self.bulk_reason.text())
+            else:
+                editors.subject_id.setText(self.bulk_text.text())
 
     def assignments(self) -> dict[Path, AnalysisMetadata]:
         if self._saved is not None:

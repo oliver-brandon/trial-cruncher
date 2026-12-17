@@ -11,10 +11,10 @@ was selected at import. Events-only MATLAB files have no trial rows.
 Choice is 1 for correct and 0 for incorrect. Outcome is 1 for rewarded and 0 for
 unrewarded. Missing values stay blank.
 
-Metadata includes a row for each selected source with status, source hash, inclusion,
+Metadata includes a row for each selected source with status, effective `ID` and raw `Source ID`, source hash, inclusion,
 warnings, errors, metric unavailability reasons, Format (`Med-PC` or `MATLAB (TDT)`),
 the Pe1 window used for a MATLAB PRL session, and the original row number in Data
-(including the header). Format is present even when the batch has no MATLAB files.
+(including the header). When an **Animal analysis** plan is active, checking **Include animal analysis** on the Export tab also writes `pooled_metrics.csv`, `condition_comparison.csv`, `animal_metrics.csv`, and `analysis_audit.csv` alongside the three concise CSV files. Format is present even when the batch has no MATLAB files.
 The Pe1 window column is blank except on MATLAB PRL rows. The manifest records configuration and software
 versions. Failed and unimported inputs appear in metadata and the manifest. Filters
 and inclusion flags do not limit the export.
@@ -317,4 +317,4 @@ filters do not select the exported analysis set. An inclusion flag is independen
 of metric validity; no calculations or raw headers are changed. See
 [the complete metadata contract](analysis-metadata.md).
 
-An optional [animal analysis plan](aggregation-pairing-spec.md) adds analysis-audit, individual-animal, condition-comparison, and pooled-metric tables to CSV and Excel exports. Save the plan, Included recording selections, and phase assignments together in project format 4.
+An optional [animal analysis plan](aggregation-pairing-spec.md) adds analysis-audit, individual-animal, condition-comparison, and pooled-metric tables to detailed CSV and Excel exports. Save the plan, Included recording selections, and phase assignments together in the project.

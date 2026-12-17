@@ -37,3 +37,150 @@
   font-size: .82em;
   padding-left: .35em;
 }
+
+.animal-chart-panel {
+  border: 1px solid var(--border, #34415a);
+  background: var(--surface, #171f2e);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+}
+.animal-chart-panel > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 2px 0;
+}
+.animal-chart-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 10px 0 8px;
+}
+.animal-chart-tools label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.animal-chart-legend {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-left: auto;
+  color: var(--muted, #91a0b4);
+  font-size: 12px;
+}
+.animal-chart-legend .legend-dot::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--indigo, #8c82ff);
+  border: 1.5px solid #d5d1ff;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.animal-chart-legend .legend-line::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 2px;
+  background: var(--indigo, #8c82ff);
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.animal-chart-legend .legend-pool::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 3px;
+  background: var(--orange, #ffab5c);
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.animal-chart-canvas {
+  overflow-x: auto;
+}
+.animal-chart-svg {
+  width: 100%;
+  min-width: 340px;
+  max-height: 270px;
+  display: block;
+}
+.animal-chart-svg .chart-grid {
+  stroke: #2a364d;
+  stroke-width: 1;
+}
+.animal-chart-svg .chart-group-divider {
+  stroke: #3c4b69;
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.animal-chart-svg .chart-tick {
+  fill: var(--muted, #91a0b4);
+  font-size: 11px;
+}
+.animal-chart-svg .chart-xlabel {
+  fill: var(--text, #f3f6fc);
+  font-size: 12px;
+  font-weight: 600;
+}
+.animal-chart-svg .chart-sublabel {
+  fill: var(--muted, #91a0b4);
+  font-size: 11px;
+}
+.animal-chart-svg .chart-pool-mark {
+  cursor: pointer;
+}
+.animal-chart-svg .chart-pool-bar {
+  stroke: var(--orange, #ffab5c);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.animal-chart-svg .chart-pool-diamond {
+  fill: var(--orange, #ffab5c);
+  stroke: #101521;
+  stroke-width: 1.2;
+}
+.animal-chart-svg .animal-pair-line {
+  stroke: rgba(140, 130, 255, 0.55);
+  stroke-width: 1.75;
+  cursor: pointer;
+  transition: opacity 0.12s, stroke 0.12s;
+}
+.animal-chart-svg .animal-dot {
+  fill: var(--indigo, #8c82ff);
+  stroke: #171f2e;
+  stroke-width: 1.5;
+  cursor: pointer;
+  transition: opacity 0.12s, fill 0.12s;
+}
+.animal-chart-svg .active-animal.animal-pair-line {
+  stroke: var(--orange, #ffab5c);
+  stroke-width: 2.6;
+  opacity: 1;
+}
+.animal-chart-svg .active-animal.animal-dot {
+  fill: var(--orange, #ffab5c);
+  stroke: #ffffff;
+  stroke-width: 2;
+  opacity: 1;
+}
+.animal-chart-svg .dim-animal {
+  opacity: 0.22;
+}
+.animal-chart-readout {
+  margin-top: 6px;
+  min-height: 20px;
+  font-size: 12.5px;
+  color: var(--muted, #91a0b4);
+}
+.animal-chart-readout strong {
+  color: var(--text, #f3f6fc);
+}
+.animal-chart-empty {
+  color: var(--muted, #91a0b4);
+  margin: 8px 0;
+}
