@@ -7,6 +7,10 @@ research. It is intended to turn raw experiment files into traceable subject, se
 trial, and group datasets for personal research and broader laboratory use. Tasks do
 not need to have trials.
 
+**Lab members analyzing PRL data:** start with the
+[lab handoff guide](docs/lab-handoff.md). It covers installing the desktop app,
+importing Med-PC and MATLAB recordings, reviewing scores, and exporting results.
+
 ## Quick start for a recording batch
 
 1. In **Import**, add the files or folder and assign phases and treatments. For MATLAB PRL batches, check **Score MATLAB as PRL**. Choose **Import recordings**.
@@ -70,12 +74,14 @@ metric families remain future work.
 
 ## Install and update
 
-The desktop distribution targets Windows x64 and Apple Silicon Macs. Once the
-first stable release is published, use the Windows installer or the signed macOS
-package from [Releases](https://github.com/oliver-brandon/trial-cruncher/releases).
+The desktop distribution targets Windows x64 and Apple Silicon Macs. Use the
+Windows installer or the signed macOS package from
+[Releases](https://github.com/oliver-brandon/trial-cruncher/releases).
 Installed copies check for updates automatically and offer **Help → Check for
 Updates…**. Ubuntu uses a Git checkout and a virtual environment.
-See [desktop release setup](docs/desktop-releases.md) and [Ubuntu installation](docs/ubuntu-source.md).
+See the [lab handoff guide](docs/lab-handoff.md) for install and day-to-day
+analysis steps, [desktop release setup](docs/desktop-releases.md) for packaging,
+and [Ubuntu installation](docs/ubuntu-source.md).
 
 ## Installation from source
 
@@ -325,7 +331,7 @@ src/trial_cruncher/
   gui/                     Desktop shell, WebChannel bridge, Qt models and workers
   gui/web/                 Bundled HTML, CSS and JavaScript workspace
 tests/                     Synthetic core and offscreen GUI checks
-docs/                      Architecture, metric standards, testing
+docs/                      Architecture, metric standards, testing, lab handoff
 .github/workflows/ci.yml    Python 3.12/3.14 lint and test jobs
 ```
 
